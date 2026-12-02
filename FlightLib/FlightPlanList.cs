@@ -31,7 +31,7 @@ namespace FlightLib
             historial.Push(estado);
         }
 
-        //Método para deshacer:
+        //Métodos para deshacer:
         public bool PuedeDeshacer() //Comprobar.
         {
             return historial.Count > 0;
@@ -94,6 +94,14 @@ namespace FlightLib
             historial.Clear();
         }
 
+        // Elimina el plan de vuelo en el índice indicado si es válido
+        public void DeleteFlightPlan(int i)
+        {
+            if (i >= 0 && i < flightsPlans.Count)
+            {
+                flightsPlans.RemoveAt(i);
+            }
+        }
 
         //Versión 1:
         public int GetIndex()
@@ -141,23 +149,7 @@ namespace FlightLib
                 }
             }
         }
-        public void EscribeConsola()
-        {
-            for (int i = 0; i < flightsPlans.Count; i++)
-            {
-                // Procesa solo los vuelos que no se han archivado previamente
-                if (!flightsPlans[i].GetFlightCompleted())
-                {
-                    flightsPlans[i].EscribeConsola();
-
-                    // Tras imprimir los datos del turno actual, si ya está en destino, se marca completado
-                    if (flightsPlans[i].EnDestino())
-                    {
-                        flightsPlans[i].SetFlightCompleted(true);
-                    }
-                }
-            }
-        }
+        
         public string ComprobarConflictos(double distanciaSeguridad)
         {
             string message = "";
@@ -229,32 +221,216 @@ namespace FlightLib
             return false;
         }
 
-        //Cambia la velocidad del segundo vuelo hasta que ya no haya conflicto
+        // Construye la matriz de adyacencia booleana de conflictos futuros entre todas las aeronaves activas (parámetros: distanciaSeguridad; devuelve: bool[,])
+        public bool[,] ConstruirMatrizConflictos(double distanciaSeguridad)
+        {
+            int n = flightsPlans.Count;
+            bool[,] matriz = new bool[n, n];
+
+            for (int i = 0; i < n; i++)
+            {
+                if (flightsPlans[i].EnDestino())
+                {
+                    continue;
+                }
+
+                for (int j = i + 1; j < n; j++)
+                {
+                    if (flightsPlans[j].EnDestino())
+                    {
+                        continue;
+                    }
+
+                    if (flightsPlans[i].HayConflictoFuturo(flightsPlans[j], distanciaSeguridad))
+                    {
+                        matriz[i, j] = true;
+                        matriz[j, i] = true;
+                    }
+                }
+            }
+            return matriz;
+        }
+
+        // Cuenta el número total de conflictos (aristas) en la matriz de adyacencia booleana (parámetros: matriz; devuelve: int)
+        private int ContarAristasConflicto(bool[,] matriz)
+        {
+            int n = matriz.GetLength(0);
+            int total = 0;
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 1; j < n; j++)
+                {
+                    if (matriz[i, j])
+                    {
+                        total++;
+                    }
+                }
+            }
+            return total;
+        }
+
+        // Resuelve conflictos mediante optimización iterativa sobre el grafo de adyacencia con límite estricto de tiempo/iteraciones (parámetros: distanciaSeguridad; devuelve: bool)
         public bool ResolverConflicto(double distanciaSeguridad)
         {
-            // Por si acaso comprobamos que hayan mínimo dos planes de vuelo para evitar errores de índice (nunca debería suceder)
-            if (flightsPlans.Count < 2) return false;
-
-            FlightPlan avion = flightsPlans[1];
-            double velocidadOriginal = avion.GetVelocidad();
-            double velocidad = velocidadOriginal;
-
-            bool conflicto = CompruebaConflicto(distanciaSeguridad);
-
-            //Reducimos un 5% de la velocidad original cada vez, sin bajar del 10%
-            while (conflicto && velocidad > velocidadOriginal * 0.1)
+            int n = flightsPlans.Count;
+            if (n < 2)
             {
-                velocidad = velocidad - velocidadOriginal * 0.05;
-                avion.SetVelocidad(velocidad);
-                conflicto = CompruebaConflicto(distanciaSeguridad);
+                return false;
             }
 
-            if (conflicto)
+            bool[,] matrizInicial = ConstruirMatrizConflictos(distanciaSeguridad);
+            int conflictosIniciales = ContarAristasConflicto(matrizInicial);
+            if (conflictosIniciales == 0)
             {
-                //No se ha encontrado solución: dejamos la velocidad como estaba
-                avion.SetVelocidad(velocidadOriginal);
+                return true;
             }
-            return !conflicto;
+
+            double[] velocidadesOriginales = new double[n];
+            double[] mejoresVelocidades = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                velocidadesOriginales[i] = flightsPlans[i].GetVelocidad();
+                mejoresVelocidades[i] = velocidadesOriginales[i];
+            }
+
+            int mejorConteoConflictos = conflictosIniciales;
+            double[] factores = new double[] {
+                0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 0.95,
+                1.00,
+                1.05, 1.15, 1.25, 1.40, 1.60, 1.80, 2.00, 2.25, 2.50
+            };
+
+            Random rng = new Random(42);
+            int maxIteraciones = 150;
+
+            for (int iter = 0; iter < maxIteraciones; iter++)
+            {
+                bool[,] matrizActual = ConstruirMatrizConflictos(distanciaSeguridad);
+                int conflictosActuales = ContarAristasConflicto(matrizActual);
+
+                if (conflictosActuales == 0)
+                {
+                    return true;
+                }
+
+                // Calculamos el grado de cada nodo (cuántos conflictos tiene cada avión)
+                List<int> nodosEnConflicto = new List<int>();
+                int maxGrado = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    int grado = 0;
+                    for (int j = 0; j < n; j++)
+                    {
+                        if (matrizActual[i, j])
+                        {
+                            grado++;
+                        }
+                    }
+                    if (grado > 0)
+                    {
+                        nodosEnConflicto.Add(i);
+                        if (grado > maxGrado)
+                        {
+                            maxGrado = grado;
+                        }
+                    }
+                }
+
+                // Seleccionamos un nodo conflictivo priorizando los de mayor grado
+                int nodoElegido = nodosEnConflicto[rng.Next(0, nodosEnConflicto.Count)];
+                if (iter % 2 == 0)
+                {
+                    for (int k = 0; k < nodosEnConflicto.Count; k++)
+                    {
+                        int cand = nodosEnConflicto[k];
+                        int g = 0;
+                        for (int j = 0; j < n; j++)
+                        {
+                            if (matrizActual[cand, j]) g++;
+                        }
+                        if (g == maxGrado)
+                        {
+                            nodoElegido = cand;
+                            break;
+                        }
+                    }
+                }
+
+                // Buscamos la velocidad para 'nodoElegido' que minimiza las aristas en la matriz global
+                double velPrevia = flightsPlans[nodoElegido].GetVelocidad();
+                double mejorVelLocal = velPrevia;
+                int mejorScoreLocal = conflictosActuales;
+
+                for (int f = 0; f < factores.Length; f++)
+                {
+                    double velCandidata = velocidadesOriginales[nodoElegido] * factores[f];
+                    flightsPlans[nodoElegido].SetVelocidad(velCandidata);
+
+                    int nuevosConflictos = ContarAristasConflicto(ConstruirMatrizConflictos(distanciaSeguridad));
+                    if (nuevosConflictos < mejorScoreLocal || (nuevosConflictos == mejorScoreLocal && rng.Next(0, 3) == 0))
+                    {
+                        mejorScoreLocal = nuevosConflictos;
+                        mejorVelLocal = velCandidata;
+                    }
+                }
+
+                flightsPlans[nodoElegido].SetVelocidad(mejorVelLocal);
+
+                if (mejorScoreLocal < mejorConteoConflictos)
+                {
+                    mejorConteoConflictos = mejorScoreLocal;
+                    for (int i = 0; i < n; i++)
+                    {
+                        mejoresVelocidades[i] = flightsPlans[i].GetVelocidad();
+                    }
+                }
+            }
+
+            // Si tras 150 iteraciones no se llegó a 0 conflictos, restauramos las velocidades originales
+            // (o si prefieres aplicar la mejor reducción parcial, comenta este bucle y devuelve false)
+            for (int i = 0; i < n; i++)
+            {
+                flightsPlans[i].SetVelocidad(velocidadesOriginales[i]);
+            }
+            return false;
+        }
+
+        // Valida y añade un único plan de vuelo a partir de una línea de texto CSV; devuelve true si se cargó correctamente (parámetros: linea; devuelve: bool)
+        public bool CargarUnaLinea(string linea)
+        {
+            if (string.IsNullOrWhiteSpace(linea))
+            {
+                return false;
+            }
+
+            try
+            {
+                string[] datos = linea.Split(',');
+                if (datos.Length != 7)
+                {
+                    return false;
+                }
+
+                string id = datos[0].Trim();
+                string company = datos[1].Trim();
+                double xi = Convert.ToDouble(datos[2].Trim());
+                double yi = Convert.ToDouble(datos[3].Trim());
+                double xf = Convert.ToDouble(datos[4].Trim());
+                double yf = Convert.ToDouble(datos[5].Trim());
+                double vel = Convert.ToDouble(datos[6].Trim());
+
+                if (xi < 0 || yi < 0 || xf < 0 || yf < 0 || vel <= 0 || id == "" || company == "" || ExisteVuelo(id, company))
+                {
+                    return false;
+                }
+
+                AddFlightPlan(new FlightPlan(id, company, xi, yi, xf, yf, vel));
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         public void ResetAll()

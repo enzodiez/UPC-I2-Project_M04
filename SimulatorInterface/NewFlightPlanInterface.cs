@@ -185,49 +185,33 @@ namespace SimulatorInterface
                     return;
                 }
                 progressBarLoad.Visible = true;
-                progressBarLoad.Maximum = lineas.Length;
                 progressBarLoad.Minimum = 0;
+                progressBarLoad.Maximum = lineas.Length;
                 progressBarLoad.Value = 0;
                 contadorfile = 0;
                 int errores = 0;
 
-                foreach (string linea in lineas)
+                for (int i = 0; i < lineas.Length; i++)
                 {
-                    progressBarLoad.Value++;
+                    progressBarLoad.Value = i + 1;
                     Application.DoEvents();
-                    System.Threading.Thread.Sleep(250);
+                    System.Threading.Thread.Sleep(150);
 
-                    if (!string.IsNullOrWhiteSpace(linea))
+                    if (string.IsNullOrWhiteSpace(lineas[i]))
                     {
-                        try
-                        {
-                            string[] datos = linea.Split(',');
-                            if (datos.Length != 7) continue;
+                        continue;
+                    }
 
-                            string id = datos[0].Trim();
-                            string company = datos[1].Trim();
-                            double Xi = Convert.ToDouble(datos[2].Trim());
-                            double Yi = Convert.ToDouble(datos[3].Trim());
-                            double Xf = Convert.ToDouble(datos[4].Trim());
-                            double Yf = Convert.ToDouble(datos[5].Trim());
-                            double vel = Convert.ToDouble(datos[6].Trim());
-
-                            if (Xi < 0 || Yi < 0 || Xf < 0 || Yf < 0 || vel <= 0 || id == "" || company == "" || listaPlanes.ExisteVuelo(id, company))
-                            {
-                                errores++;
-                                continue;
-                            }
-
-                            listaPlanes.AddFlightPlan(new FlightPlan(id, company, Xi, Yi, Xf, Yf, vel));
-                            contadorfile++;
-                        }
-                        catch (FormatException)
-                        {
-                            // Si una línea tiene texto inválido en un número, la saltamos y seguimos con la siguiente
-                            errores++;
-                        }
+                    if (listaPlanes.CargarUnaLinea(lineas[i]))
+                    {
+                        contadorfile++;
+                    }
+                    else
+                    {
+                        errores++;
                     }
                 }
+
                 progressBarLoad.Visible = false;
                 if (errores > 0)
                 {

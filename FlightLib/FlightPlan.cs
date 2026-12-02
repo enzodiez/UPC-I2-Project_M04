@@ -145,7 +145,7 @@ namespace FlightLib
                 this.DistanciaMinimaEnIntervalo(b, tPrimero, tUltimo)
             );
 
-            return distanciaMinima < 2 * distanciaSeguridad;
+            return distanciaMinima < distanciaSeguridad;
         }
 
         // Avanza el avión durante el tiempo indicado
@@ -173,25 +173,10 @@ namespace FlightLib
             return currentPosition.Distancia(finalPosition) == 0;
         }
 
+        // Comprueba si la distancia actual entre ambos aviones es menor que la distancia de seguridad
         public bool Conflicto(FlightPlan b, double distanciaSeguridad)
         {
-            // Si distanciaSeguridad es el radio del círculo de cada avión:
-            // - Si Distancia < 2 * distanciaSeguridad -> Se solapan (Conflicto = true)
-            // - Si Distancia >= 2 * distanciaSeguridad -> Son tangentes o están separados (Conflicto = false)
-            return currentPosition.Distancia(b.currentPosition) < 2 * distanciaSeguridad;
-        }
-
-        public void EscribeConsola()
-        // escribe en consola los datos del plan de vuelo
-        {
-            Console.WriteLine("******************************");
-            Console.WriteLine("Datos del vuelo: ");
-            Console.WriteLine("Identificador: {0}", id);
-            Console.WriteLine("Velocidad: {0:f2}", velocidad);
-            Console.WriteLine("Posición actual: ({0:f2},{1:f2})", currentPosition.GetX(), currentPosition.GetY());
-            if (this.EnDestino())
-                Console.WriteLine("Ha llegado al destino.");
-            Console.WriteLine("******************************");
+            return currentPosition.Distancia(b.currentPosition) < distanciaSeguridad;
         }
 
         public double Distance(FlightPlan plan)

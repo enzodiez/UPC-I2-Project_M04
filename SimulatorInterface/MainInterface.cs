@@ -23,6 +23,7 @@ namespace SimulatorInterface
         // Tamaño del plano lógico (las coordenadas reales de los aviones irán dentro de este rango)
         const double VirtualWidth = 1500;
         const double VirtualHeight = 1000;
+        string ultimoAvisoConflicto = "";
 
         public MainInterface()
         {
@@ -51,11 +52,18 @@ namespace SimulatorInterface
             return new Point(screenX, screenY);
         }
 
-        // Escala distancias (como la distancia de seguridad) según el ancho actual del panel
-        private float ScaleDistance(double distance)
+        // Escala distancias horizontales
+        private float ScaleDistanceX(double distance)
         {
             if (panel1.Width == 0) return (float)distance;
             return (float)((distance / VirtualWidth) * panel1.Width);
+        }
+
+        // Escala distancias verticales
+        private float ScaleDistanceY(double distance)
+        {
+            if (panel1.Height == 0) return (float)distance;
+            return (float)((distance / VirtualHeight) * panel1.Height);
         }
 
         // =======================================================
@@ -144,22 +152,22 @@ namespace SimulatorInterface
             }
             else
             {
-                // Comprobar conflictos antes de empezar
-                if (listaPlanes.CompruebaConflicto(securityDistance))
+                string mensaje = listaPlanes.PredecirConflictos(securityDistance);
+
+                DialogResult res = MessageBox.Show(mensaje + "\n¿Desea resolver los conflictos automáticamente?", "Predicción de conflictos", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (res == DialogResult.Yes)
                 {
-                    DialogResult respuesta = MessageBox.Show("Se ha detectado un conflicto, ¿Desea resolverlo?", "Conflicto Detectado", MessageBoxButtons.YesNo);
-                    if (respuesta == DialogResult.Yes)
+                    if (listaPlanes.ResolverConflicto(securityDistance))
                     {
-                        if (listaPlanes.ResolverConflicto(securityDistance))
-                        {
-                            MessageBox.Show("Conflicto resuelto. La nueva velocidad de " + listaPlanes.GetFlightPlan(1).GetCompany() + " " + listaPlanes.GetFlightPlan(1).GetId() + " es " + listaPlanes.GetFlightPlan(1).GetVelocidad());
-                        }
-                        else
-                        {
-                            MessageBox.Show("No se ha podido resolver el conflicto cambiando la velocidad.");
-                        }
+                        panel1.Invalidate();
+                        MessageBox.Show("Conflictos resueltos ajustando las velocidades de las aeronaves.");
+                    }
+                    else
+                    {
+                        MessageBox.Show("No ha sido posible resolver todos los conflictos únicamente modificando velocidades.");
                     }
                 }
+
                 // Se han superado las validaciones: desbloqueamos los controles
                 HabilitarBotonesSimulacion(true);
 
@@ -265,8 +273,9 @@ namespace SimulatorInterface
                     graphics.DrawLine(penGrid, p1, p2);
                 }
 
-                // Calculamos el radio en píxeles una sola vez antes del bucle
-                float radioPx = ScaleDistance(this.securityDistance);
+                // Calculamos las dimensiones de la elipse de seguridad en píxeles (radioX y radioY) a partir de la distancia de seguridad en el mundo virtual
+                float radioPx = ScaleDistanceX(securityDistance / 2.0);
+                float radioPy = ScaleDistanceY(securityDistance / 2.0);
 
                 for (int i = 0; i < listaPlanes.GetIndex(); i++)
                 {
@@ -287,7 +296,7 @@ namespace SimulatorInterface
                     graphics.DrawString(info, fontLabel, brushText, current.X + 12, current.Y - 6);
 
                     // Dibujamos la esfera de seguridad reutilizando 'current'
-                    graphics.DrawEllipse(Pens.Red, current.X - radioPx, current.Y - radioPx, radioPx * 2, radioPx * 2);
+                    graphics.DrawEllipse(Pens.Red, current.X - radioPx, current.Y - radioPy, radioPx * 2, radioPy * 2);
                 }
             }
         }
@@ -352,7 +361,26 @@ namespace SimulatorInterface
         private void conflictsBtn_Click(object sender, EventArgs e)
         {
             string mensaje = listaPlanes.PredecirConflictos(securityDistance);
-            MessageBox.Show(mensaje, "Predicción de conflictos");
+            if (mensaje == "No se han detectado conflictos futuros.")
+            {
+                MessageBox.Show(mensaje, "Predicción de conflictos");
+            }
+            else
+            {
+                DialogResult res = MessageBox.Show(mensaje + "\n¿Desea resolver los conflictos automáticamente?", "Predicción de conflictos", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (res == DialogResult.Yes)
+                {
+                    if (listaPlanes.ResolverConflicto(securityDistance))
+                    {
+                        panel1.Invalidate();
+                        MessageBox.Show("Conflictos resueltos ajustando las velocidades de las aeronaves.");
+                    }
+                    else
+                    {
+                        MessageBox.Show("No ha sido posible resolver todos los conflictos únicamente modificando velocidades.");
+                    }
+                }
+            }
         }
 
         private void changeSpeedBtn_Click(object sender, EventArgs e)
@@ -377,29 +405,56 @@ namespace SimulatorInterface
         {
             string mensaje = listaPlanes.ComprobarConflictos(securityDistance);
 
-            if (mensaje != "")
+            if (mensaje != "" && mensaje != ultimoAvisoConflicto)
             {
-                relojAuto.Stop();
-                automoverBtn.Text = "Automatic simulation";
-                MessageBox.Show(mensaje, "Alarm");
+                ultimoAvisoConflicto = mensaje;
+                MessageBox.Show(mensaje, "Alarm", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
-        }
-
-        private void HabilitarBotonesSimulacion(bool estado)
-        {
-            moverBtn.Enabled = estado; // Mover
-            automoverBtn.Enabled = estado; // Mover automático
-            infoBtn.Enabled = estado; // Flight Information
-            conflictsBtn.Enabled = estado; // Conflicts
-            changeSpeedBtn.Enabled = estado; // Change Speeds
-            restartBtn.Enabled = estado; // Restart
-            saveSimBtn.Enabled = estado;
-            undoBtn.Enabled = estado && listaPlanes.PuedeDeshacer();
+            else if (mensaje == "")
+            {
+                ultimoAvisoConflicto = "";
+            }
         }
 
         private void restartBtn_Click(object sender, EventArgs e)
         {
             ReiniciarSimulacion();
+        }
+
+        private void undoBtn_Click(object sender, EventArgs e)
+        {
+            relojAuto.Stop();
+            automoverBtn.Text = "Automatic simulation";
+            if (listaPlanes.DeshacerUltimoPaso())
+            {
+                ActualizarPosicionAviones();
+            }
+        }
+
+        private void saveSimBtn_Click(object sender, EventArgs e)
+        {
+            bool estabaAutomatico = relojAuto.Enabled;
+            relojAuto.Stop();
+            SaveFileDialog dialog = new SaveFileDialog();
+            dialog.Filter = "Text files (*.txt)|*.txt";
+            dialog.FileName = "simulacion.txt";
+            if (dialog.ShowDialog() == DialogResult.OK)
+            {
+                try
+                {
+                    listaPlanes.GuardarEnArchivo(dialog.FileName, securityDistance, cycleDuration);
+                    MessageBox.Show("Simulation saved successfully.");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Error saving simulation: " + ex.Message);
+                }
+            }
+            dialog.Dispose();
+            if (estabaAutomatico && listaPlanes.HayVuelosEnCurso())
+            {
+                relojAuto.Start();
+            }
         }
 
         // =======================================================
@@ -437,40 +492,16 @@ namespace SimulatorInterface
             ActualizarPosicionAviones();
         }
 
-           private void undoBtn_Click(object sender, EventArgs e)
+        private void HabilitarBotonesSimulacion(bool estado)
         {
-            relojAuto.Stop();
-            automoverBtn.Text = "Automatic simulation";
-            if (listaPlanes.DeshacerUltimoPaso())
-            {
-                ActualizarPosicionAviones();
-            }
-        }
-
-        private void saveSimBtn_Click(object sender, EventArgs e)
-        {
-            bool estabaAutomatico = relojAuto.Enabled;
-            relojAuto.Stop();
-            SaveFileDialog dialog = new SaveFileDialog();
-            dialog.Filter = "Text files (*.txt)|*.txt";
-            dialog.FileName = "simulacion.txt";
-            if (dialog.ShowDialog() == DialogResult.OK)
-            {
-                try
-                {
-                    listaPlanes.GuardarEnArchivo(dialog.FileName, securityDistance, cycleDuration);
-                    MessageBox.Show("Simulation saved successfully.");
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("Error saving simulation: " + ex.Message);
-                }
-            }
-            dialog.Dispose();
-            if (estabaAutomatico && listaPlanes.HayVuelosEnCurso())
-            {
-                relojAuto.Start();
-            }
+            moverBtn.Enabled = estado; // Mover
+            automoverBtn.Enabled = estado; // Mover automático
+            infoBtn.Enabled = estado; // Flight Information
+            conflictsBtn.Enabled = estado; // Conflicts
+            changeSpeedBtn.Enabled = estado; // Change Speeds
+            restartBtn.Enabled = estado; // Restart
+            saveSimBtn.Enabled = estado;
+            undoBtn.Enabled = estado && listaPlanes.PuedeDeshacer();
         }
     }
 }
