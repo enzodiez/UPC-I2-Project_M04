@@ -24,6 +24,9 @@ namespace SimulatorInterface
         const double VirtualWidth = 1500;
         const double VirtualHeight = 1000;
         string ultimoAvisoConflicto = "";
+        string ultimoAvisoMeteo = "";
+        PlanificadorTacticoMeteo planificadorMeteo = new PlanificadorTacticoMeteo();
+        GeneradorInformesMision generadorInformes = new GeneradorInformesMision();
 
         public MainInterface()
         {
@@ -217,11 +220,27 @@ namespace SimulatorInterface
             {
                 FlightPlan plan = listaPlanes.GetFlightPlan(i);
                 Point screenPos = WorldToScreen(plan.GetCurrentPosition().GetX(), plan.GetCurrentPosition().GetY());
-
                 aircraftsPics[i].Location = new Point(screenPos.X - 10, screenPos.Y - 10);
+
+                // Orientamos el icono hacia el primer waypoint activo si está desviado, o hacia el destino final
+                List<Position> polilinea = plan.ObtenerPolilineaFutura();
+                Position siguienteObjetivo = (polilinea.Count > 0) ? polilinea[0] : plan.GetDestino();
+                double dx = siguienteObjetivo.GetX() - plan.GetCurrentPosition().GetX();
+                double dy = siguienteObjetivo.GetY() - plan.GetCurrentPosition().GetY();
+                if (Math.Abs(dx) > 1e-3 || Math.Abs(dy) > 1e-3)
+                {
+                    float angulo = (float)(Math.Atan2(dy, dx) * (180.0 / Math.PI)) + 90;
+                    Image antigua = aircraftsPics[i].Image;
+                    aircraftsPics[i].Image = RotateImage(planeImage, angulo);
+                    if (antigua != null)
+                    {
+                        antigua.Dispose();
+                    }
+                }
             }
             panel1.Invalidate();
             AlarmaConflictos();
+            AlarmaMeteorologica();
             undoBtn.Enabled = listaPlanes.PuedeDeshacer();
         }
 
@@ -250,11 +269,15 @@ namespace SimulatorInterface
         {
             e.Graphics.Clear(panel1.BackColor);
             Graphics graphics = e.Graphics;
+            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
 
             using (Pen myPen = new Pen(Color.Green, 2))
             using (Pen myPen2 = new Pen(Color.Green, 2) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+            using (Pen penDesvio = new Pen(Color.Cyan, 2) { DashStyle = System.Drawing.Drawing2D.DashStyle.DashDot })
+            using (Pen penRutaOriginalTenue = new Pen(Color.FromArgb(75, Color.Gray), 1) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot })
             using (Font fontLabel = new Font("Consolas", 8, FontStyle.Bold))
             using (Brush brushText = new SolidBrush(Color.Lime))
+            using (Brush brushDesvio = new SolidBrush(Color.Cyan))
             using (Pen penGrid = new Pen(Color.FromArgb(150, Color.Green), 1) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot })
             {
                 // Líneas verticales cada 100 unidades del mundo
@@ -273,7 +296,44 @@ namespace SimulatorInterface
                     graphics.DrawLine(penGrid, p1, p2);
                 }
 
-                // Calculamos las dimensiones de la elipse de seguridad en píxeles (radioX y radioY) a partir de la distancia de seguridad en el mundo virtual
+                // 1. DIBUJO DE FENÓMENOS METEOROLÓGICOS DINÁMICOS
+                List<FenomenoMeteo> fenomenos = listaPlanes.GetGestorMeteorologico().GetFenomenosActivos();
+                for (int m = 0; m < fenomenos.Count; m++)
+                {
+                    FenomenoMeteo f = fenomenos[m];
+                    if (f.EstaFinalizado()) continue;
+
+                    Point centroPx = WorldToScreen(f.GetPosicion().GetX(), f.GetPosicion().GetY());
+                    float rx = ScaleDistanceX(f.GetRadioActual());
+                    float ry = ScaleDistanceY(f.GetRadioActual());
+
+                    Color colorBase = Color.DarkOrange;
+                    if (f.GetTipo() == "TORNADO") colorBase = Color.Magenta;
+                    else if (f.GetTipo() == "NIEBLA") colorBase = Color.LightSkyBlue;
+
+                    int alfaRelleno = (int)(35 + 65 * f.GetIntensidad());
+                    using (Brush brushMeteo = new SolidBrush(Color.FromArgb(alfaRelleno, colorBase)))
+                    using (Pen penBordeMeteo = new Pen(Color.FromArgb(210, colorBase), 2))
+                    using (Pen penVectorViento = new Pen(Color.White, 1.5f))
+                    {
+                        if (f.GetFase() == "FORMACION" || f.GetFase() == "DISIPACION")
+                        {
+                            penBordeMeteo.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
+                        }
+
+                        graphics.FillEllipse(brushMeteo, centroPx.X - rx, centroPx.Y - ry, rx * 2, ry * 2);
+                        graphics.DrawEllipse(penBordeMeteo, centroPx.X - rx, centroPx.Y - ry, rx * 2, ry * 2);
+
+                        // Vector de desplazamiento atmosférico (vx, vy)
+                        Point puntaViento = WorldToScreen(f.GetPosicion().GetX() + f.GetVx() * 6.0, f.GetPosicion().GetY() + f.GetVy() * 6.0);
+                        graphics.DrawLine(penVectorViento, centroPx, puntaViento);
+
+                        string tagMeteo = $"{f.GetId()} [{f.GetFase()}]";
+                        graphics.DrawString(tagMeteo, fontLabel, Brushes.White, centroPx.X - rx * 0.6f, centroPx.Y - ry - 14);
+                    }
+                }
+
+                // 2. DIBUJO DE AERONAVES, ESFERAS DE SEGURIDAD Y POLILÍNEAS DE DESVÍO
                 float radioPx = ScaleDistanceX(securityDistance / 2.0);
                 float radioPy = ScaleDistanceY(securityDistance / 2.0);
 
@@ -281,21 +341,62 @@ namespace SimulatorInterface
                 {
                     FlightPlan plan = listaPlanes.GetFlightPlan(i);
 
-                    // Mapeamos los tres puntos a la pantalla
                     Point origen = WorldToScreen(plan.GetOrigen().GetX(), plan.GetOrigen().GetY());
                     Point current = WorldToScreen(plan.GetCurrentPosition().GetX(), plan.GetCurrentPosition().GetY());
                     Point destino = WorldToScreen(plan.GetDestino().GetX(), plan.GetDestino().GetY());
 
-                    // Línea continua: Origen -> Posición actual
-                    graphics.DrawLine(myPen, origen, current);
-                    // Línea discontinua: Posición actual -> Destino
-                    graphics.DrawLine(myPen2, current, destino);
+                    // Trayectoria realmente efectuada (estela histórica punto a punto)
+                    List<Position> estela = plan.GetHistorialRecorrido();
+                    if (estela != null && estela.Count >= 2)
+                    {
+                        for (int h = 0; h < estela.Count - 1; h++)
+                        {
+                            Point pA = WorldToScreen(estela[h].GetX(), estela[h].GetY());
+                            Point pB = WorldToScreen(estela[h + 1].GetX(), estela[h + 1].GetY());
+                            graphics.DrawLine(myPen, pA, pB);
+                        }
+                    }
+                    else
+                    {
+                        graphics.DrawLine(myPen, origen, current);
+                    }
 
-                    // Dibujamos el ID y la velocidad al lado del avión (+12 px para no tapar el icono)
-                    string info = $"{plan.GetCompany()} {plan.GetId()} ({Math.Round(plan.GetVelocidad(), 0)} kts)";
-                    graphics.DrawString(info, fontLabel, brushText, current.X + 12, current.Y - 6);
+                    if (plan.EstaEnDesvio())
+                    {
+                        // Línea directa original tenue para comparar visualmente el desvío
+                        graphics.DrawLine(penRutaOriginalTenue, current, destino);
 
-                    // Dibujamos la esfera de seguridad reutilizando 'current'
+                        // Polilínea táctica activa (Posición actual -> W1 -> W2 -> Destino)
+                        List<Position> puntosPolilinea = plan.ObtenerPolilineaFutura();
+                        Point cursorPx = current;
+                        for (int w = 0; w < puntosPolilinea.Count; w++)
+                        {
+                            Point sigPx = WorldToScreen(puntosPolilinea[w].GetX(), puntosPolilinea[w].GetY());
+                            graphics.DrawLine(penDesvio, cursorPx, sigPx);
+
+                            // Dibujamos un rombo amarillo en los waypoints intermedios
+                            if (w < puntosPolilinea.Count - 1)
+                            {
+                                Point[] rombo = new Point[] {
+                                    new Point(sigPx.X, sigPx.Y - 5),
+                                    new Point(sigPx.X + 5, sigPx.Y),
+                                    new Point(sigPx.X, sigPx.Y + 5),
+                                    new Point(sigPx.X - 5, sigPx.Y)
+                                };
+                                graphics.FillPolygon(Brushes.Yellow, rombo);
+                            }
+                            cursorPx = sigPx;
+                        }
+                    }
+                    else
+                    {
+                        graphics.DrawLine(myPen2, current, destino);
+                    }
+
+                    string marcaDesvio = plan.EstaEnDesvio() ? " [DESVÍO]" : "";
+                    string info = $"{plan.GetCompany()} {plan.GetId()} ({Math.Round(plan.GetVelocidad(), 0)} kts){marcaDesvio}";
+                    graphics.DrawString(info, fontLabel, plan.EstaEnDesvio() ? brushDesvio : brushText, current.X + 12, current.Y - 6);
+
                     graphics.DrawEllipse(Pens.Red, current.X - radioPx, current.Y - radioPy, radioPx * 2, radioPy * 2);
                 }
             }
@@ -316,8 +417,7 @@ namespace SimulatorInterface
 
         private void moverBtn_Click(object sender, EventArgs e)
         {
-            listaPlanes.Mover(cycleDuration);
-            ActualizarPosicionAviones();
+            EjecutarPasoSimulacionCompleto();
         }
 
         private void automoverBtn_Click(object sender, EventArgs e)
@@ -341,8 +441,7 @@ namespace SimulatorInterface
 
         private void relojAuto_Tick(object sender, EventArgs e)
         {
-            listaPlanes.Mover(cycleDuration);
-            ActualizarPosicionAviones();
+            EjecutarPasoSimulacionCompleto();
 
             if (!listaPlanes.HayVuelosEnCurso())
             {
@@ -360,6 +459,9 @@ namespace SimulatorInterface
 
         private void conflictsBtn_Click(object sender, EventArgs e)
         {
+            bool estabaAutomatico = relojAuto.Enabled;
+            relojAuto.Stop();
+
             string mensaje = listaPlanes.PredecirConflictos(securityDistance);
             if (mensaje == "No se han detectado conflictos futuros.")
             {
@@ -372,7 +474,7 @@ namespace SimulatorInterface
                 {
                     if (listaPlanes.ResolverConflicto(securityDistance))
                     {
-                        panel1.Invalidate();
+                        ActualizarPosicionAviones();
                         MessageBox.Show("Conflictos resueltos ajustando las velocidades de las aeronaves.");
                     }
                     else
@@ -380,6 +482,11 @@ namespace SimulatorInterface
                         MessageBox.Show("No ha sido posible resolver todos los conflictos únicamente modificando velocidades.");
                     }
                 }
+            }
+
+            if (estabaAutomatico && listaPlanes.HayVuelosEnCurso())
+            {
+                relojAuto.Start();
             }
         }
 
@@ -416,6 +523,48 @@ namespace SimulatorInterface
             }
         }
 
+        private void AlarmaMeteorologica()
+        {
+            List<FenomenoMeteo> fenomenos = listaPlanes.GetGestorMeteorologico().GetFenomenosActivos();
+            for (int i = 0; i < listaPlanes.GetIndex(); i++)
+            {
+                FlightPlan avion = listaPlanes.GetFlightPlan(i);
+                if (avion.EnDestino()) continue;
+
+                for (int m = 0; m < fenomenos.Count; m++)
+                {
+                    FenomenoMeteo f = fenomenos[m];
+                    if (f.EstaFinalizado() || !f.EsZonaProhibida()) continue;
+
+                    double dist = avion.GetCurrentPosition().Distancia(f.GetPosicion());
+                    if (dist <= f.GetRadioActual())
+                    {
+                        string claveAlerta = avion.GetId() + "_" + f.GetId();
+                        if (ultimoAvisoMeteo != claveAlerta)
+                        {
+                            ultimoAvisoMeteo = claveAlerta;
+                            bool estabaAutomatico = relojAuto.Enabled;
+                            relojAuto.Stop();
+
+                            System.Media.SystemSounds.Hand.Play();
+                            MessageBox.Show(
+                                $"¡ALERTA METEOROLÓGICA SEVERA!\nLa aeronave {avion.GetCompany()} {avion.GetId()} ha penetrado en el núcleo de {f.GetTipo()} ({f.GetId()} - Fase: {f.GetFase()}).",
+                                "Peligro Meteorológico",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Error);
+
+                            if (estabaAutomatico && listaPlanes.HayVuelosEnCurso())
+                            {
+                                relojAuto.Start();
+                            }
+                        }
+                        return;
+                    }
+                }
+            }
+            ultimoAvisoMeteo = "";
+        }
+
         private void restartBtn_Click(object sender, EventArgs e)
         {
             ReiniciarSimulacion();
@@ -425,7 +574,7 @@ namespace SimulatorInterface
         {
             relojAuto.Stop();
             automoverBtn.Text = "Automatic simulation";
-            if (listaPlanes.DeshacerUltimoPaso())
+            if (listaPlanes.Retroceder())
             {
                 ActualizarPosicionAviones();
             }
@@ -455,6 +604,13 @@ namespace SimulatorInterface
             {
                 relojAuto.Start();
             }
+        }
+
+        private void reportsBtn_Click(object sender, EventArgs e)
+        {
+            MissionReportInterface formInforme = new MissionReportInterface(
+                listaPlanes, planificadorMeteo, generadorInformes, securityDistance, cycleDuration);
+            formInforme.Show(); // Ventana no modal: puedes seguir viendo cómo se actualiza el radar en vivo
         }
 
         // =======================================================
@@ -489,6 +645,7 @@ namespace SimulatorInterface
             }
 
             listaPlanes.ResetAll();
+            planificadorMeteo.Reiniciar();
             ActualizarPosicionAviones();
         }
 
@@ -502,6 +659,31 @@ namespace SimulatorInterface
             restartBtn.Enabled = estado; // Restart
             saveSimBtn.Enabled = estado;
             undoBtn.Enabled = estado && listaPlanes.PuedeDeshacer();
+            chkAutoTactico.Enabled = estado; // Auto Tactical
+            reportsBtn.Enabled = estado; // Reports
+        }
+
+        private void EjecutarPasoSimulacionCompleto()
+        {
+            if (!listaPlanes.HayVuelosEnCurso())
+            {
+                return;
+            }
+
+            if (chkAutoTactico.Checked)
+            {
+                // 1. Evolución meteorológica estocástica y replanificación acoplada (desvíos + conflictos)
+                planificadorMeteo.EjecutarCicloAutonomo(listaPlanes, securityDistance, cycleDuration, VirtualWidth, VirtualHeight);
+            }
+            else
+            {
+                // Modo manual: la atmósfera sigue evolucionando pero los aviones no se desvían automáticamente
+                listaPlanes.GetGestorMeteorologico().ActualizarCiclo(cycleDuration, VirtualWidth, VirtualHeight);
+            }
+
+            // 2. Avance cinemático de aeronaves (guardando antes estado completo de vuelos + meteo para Undo)
+            listaPlanes.Mover(cycleDuration);
+            ActualizarPosicionAviones();
         }
     }
 }

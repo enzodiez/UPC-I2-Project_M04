@@ -101,6 +101,12 @@
     <Compile Include="MainInterface.Designer.cs">
       <DependentUpon>MainInterface.cs</DependentUpon>
     </Compile>
+    <Compile Include="MissionReportInterface.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="MissionReportInterface.Designer.cs">
+      <DependentUpon>MissionReportInterface.cs</DependentUpon>
+    </Compile>
     <Compile Include="NewFlightPlanInterface.cs">
       <SubType>Form</SubType>
     </Compile>

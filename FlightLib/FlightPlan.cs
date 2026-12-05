@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Globalization;
 
 namespace FlightLib
 {
@@ -15,6 +13,16 @@ namespace FlightLib
         Position finalPosition; // posicion final
         bool flightCompleted; // indica si el vuelo ha llegado a su destino
         double velocidad;
+        double velocidadNominal;
+
+        // Nuevos atributos para gestión de desvíos meteorológicos y métricas de misión
+        Queue<WaypointTactico> waypointsActivos;
+        List<Position> historialRecorrido;
+        double velocidadTramoFinal;
+        double distanciaRealRecorrida;
+        double tiempoRealVolado;
+        int numeroDesvios;
+        List<string> historialEventosVuelo;
 
         // Constructor
         public FlightPlan(string id, string company, double cpx, double cpy, double fpx, double fpy, double velocidad)
@@ -25,78 +33,265 @@ namespace FlightLib
             this.currentPosition = new Position(cpx, cpy);
             this.finalPosition = new Position(fpx, fpy);
             this.velocidad = velocidad;
+            this.velocidadNominal = velocidad;
+            this.velocidadTramoFinal = velocidad;
             this.flightCompleted = false;
+
+            this.waypointsActivos = new Queue<WaypointTactico>();
+            this.historialRecorrido = new List<Position>();
+            this.historialRecorrido.Add(this.initialPosition);
+            this.distanciaRealRecorrida = 0.0;
+            this.tiempoRealVolado = 0.0;
+            this.numeroDesvios = 0;
+            this.historialEventosVuelo = new List<string>();
         }
 
-        // Getters
-        public string GetId()
+        // Getters originales
+        public string GetId() { return this.id; }
+        public double GetVelocidad() { return this.velocidad; }
+        public bool GetFlightCompleted() { return this.flightCompleted; }
+        public Position GetCurrentPosition() { return this.currentPosition; }
+        public string GetCompany() { return this.company; }
+        public Position GetDestino() { return this.finalPosition; }
+        public Position GetOrigen() { return this.initialPosition; }
+
+        // Getters de telemetría, desvíos y métricas de misión
+        public double GetVelocidadNominal() { return this.velocidadNominal; }
+        public double GetVelocidadTramoFinal() { return this.velocidadTramoFinal; }
+        public bool EstaEnDesvio() { return this.waypointsActivos.Count > 0; }
+        public int GetNumeroDesvios() { return this.numeroDesvios; }
+        public double GetDistanciaRealRecorrida() { return this.distanciaRealRecorrida; }
+        public double GetTiempoRealVolado() { return this.tiempoRealVolado; }
+        public List<string> GetHistorialEventosVuelo() { return this.historialEventosVuelo; }
+        public List<Position> GetHistorialRecorrido() { return this.historialRecorrido; }
+
+        // Devuelve los kilómetros extra recorridos respecto a la ruta ortodrómica/recta original
+        public double GetDistanciaExtraDesvio()
         {
-            return id;
+            double directa = this.initialPosition.Distancia(this.finalPosition);
+            double restanteDirecta = this.currentPosition.Distancia(this.finalPosition);
+            double totalEstimada = this.distanciaRealRecorrida + restanteDirecta;
+            return Math.Max(0.0, totalEstimada - directa);
         }
-        public double GetVelocidad()
+
+        // Devuelve los minutos de retraso acumulado respecto al tiempo ideal a velocidad nominal
+        public double GetRetrasoAcumuladoMinutos()
         {
-            return this.velocidad;
+            double tiempoIdeal = this.initialPosition.Distancia(this.finalPosition) * 60.0 / this.velocidadNominal;
+            double tiempoRestanteEstimado = TiempoRestante();
+            return (this.tiempoRealVolado + tiempoRestanteEstimado) - tiempoIdeal;
         }
-        public bool GetFlightCompleted()
+
+        // Devuelve una lista ordenada con todos los puntos futuros de la polilínea (waypoints activos + destino final)
+        public List<Position> ObtenerPolilineaFutura()
         {
-            return this.flightCompleted;
-        }
-        public Position GetCurrentPosition()
-        {
-            return this.currentPosition;
-        }
-        public string GetCompany()
-        {
-            return this.company;
-        }
-        public Position GetDestino()
-        {
-            return this.finalPosition;
-        }
-        //Necesitamos también un método para obtener la posición inicial del vuelo
-        public Position GetOrigen()
-        {
-            return this.initialPosition;
+            List<Position> puntos = new List<Position>();
+            foreach (WaypointTactico wp in this.waypointsActivos)
+            {
+                puntos.Add(new Position(wp.GetPunto().GetX(), wp.GetPunto().GetY()));
+            }
+            puntos.Add(new Position(this.finalPosition.GetX(), this.finalPosition.GetY()));
+            return puntos;
         }
 
         // Setters
         public void SetVelocidad(double velocidad)
         {
             this.velocidad = velocidad;
+            if (this.waypointsActivos.Count == 0)
+            {
+                this.velocidadTramoFinal = velocidad;
+            }
         }
+
         public void SetFlightCompleted(bool flightCompleted)
         {
             this.flightCompleted = flightCompleted;
         }
 
+        // Escala proporcionalmente la velocidad actual, la de todos los waypoints pendientes y la del tramo final (parámetros: factor; no devuelve nada)
+        public void EscalarVelocidadesRuta(double factor)
+        {
+            if (factor <= 0) return;
+
+            this.velocidad = Math.Max(70.0, Math.Min(650.0, this.velocidad * factor));
+            this.velocidadTramoFinal = Math.Max(70.0, Math.Min(650.0, this.velocidadTramoFinal * factor));
+
+            if (this.waypointsActivos.Count > 0)
+            {
+                Queue<WaypointTactico> nuevaCola = new Queue<WaypointTactico>();
+                foreach (WaypointTactico wp in this.waypointsActivos)
+                {
+                    double nuevaVelWp = Math.Max(70.0, Math.Min(650.0, wp.GetVelocidadTramo() * factor));
+                    nuevaCola.Enqueue(new WaypointTactico(wp.GetPunto().GetX(), wp.GetPunto().GetY(), nuevaVelWp));
+                }
+                this.waypointsActivos = nuevaCola;
+            }
+        }
+
+        // Sobrescribe la cola de waypoints con una nueva ruta táctica multi-tramo y aplica la velocidad del primer tramo
+        public void AsignarRutaDesvio(List<WaypointTactico> nuevosWaypoints, double velFinal, string motivo)
+        {
+            this.waypointsActivos.Clear();
+            this.velocidadTramoFinal = velFinal;
+
+            if (nuevosWaypoints != null && nuevosWaypoints.Count > 0)
+            {
+                for (int i = 0; i < nuevosWaypoints.Count; i++)
+                {
+                    this.waypointsActivos.Enqueue(nuevosWaypoints[i]);
+                }
+                this.velocidad = nuevosWaypoints[0].GetVelocidadTramo();
+                this.numeroDesvios++;
+                this.historialEventosVuelo.Add("Desvío #" + this.numeroDesvios + " (" + nuevosWaypoints.Count +
+                    " waypoints, vel=" + Math.Round(this.velocidad, 0) + " kts): " + motivo);
+            }
+            else
+            {
+                this.velocidad = velFinal;
+                this.historialEventosVuelo.Add("Ajuste directo (vel=" + Math.Round(this.velocidad, 0) + " kts): " + motivo);
+            }
+        }
+
+        // Limpia los waypoints activos cuando el corredor directo vuelve a estar despejado y retoma rumbo al destino
+        public void LimpiarDesvioYRetornarRutaDirecta(string motivo)
+        {
+            if (this.waypointsActivos.Count > 0)
+            {
+                this.waypointsActivos.Clear();
+                this.velocidad = this.velocidadNominal;
+                this.velocidadTramoFinal = this.velocidadNominal;
+                this.historialEventosVuelo.Add("Retorno a ruta directa (" + Math.Round(this.velocidad, 0) + " kts): " + motivo);
+            }
+        }
+
+        // Crea una copia completa del vuelo (incluyendo estado actual, waypoints y métricas) para historial Undo o simulación interna
+        public FlightPlan ClonarCompleto()
+        {
+            FlightPlan copia = new FlightPlan(this.id, this.company,
+                this.initialPosition.GetX(), this.initialPosition.GetY(),
+                this.finalPosition.GetX(), this.finalPosition.GetY(),
+                this.velocidadNominal);
+
+            copia.currentPosition.SetX(this.currentPosition.GetX());
+            copia.currentPosition.SetY(this.currentPosition.GetY());
+            copia.velocidad = this.velocidad;
+            copia.velocidadTramoFinal = this.velocidadTramoFinal;
+            copia.flightCompleted = this.flightCompleted;
+            copia.distanciaRealRecorrida = this.distanciaRealRecorrida;
+            copia.tiempoRealVolado = this.tiempoRealVolado;
+            copia.numeroDesvios = this.numeroDesvios;
+            copia.historialRecorrido = new List<Position>();
+
+            for (int i = 0; i < this.historialRecorrido.Count; i++)
+            {
+                copia.historialRecorrido.Add(new Position(this.historialRecorrido[i].GetX(), this.historialRecorrido[i].GetY()));
+            }
+
+            foreach (WaypointTactico wp in this.waypointsActivos)
+            {
+                copia.waypointsActivos.Enqueue(new WaypointTactico(
+                    wp.GetPunto().GetX(), wp.GetPunto().GetY(), wp.GetVelocidadTramo()));
+            }
+
+            for (int i = 0; i < this.historialEventosVuelo.Count; i++)
+            {
+                copia.historialEventosVuelo.Add(this.historialEventosVuelo[i]);
+            }
+
+            return copia;
+        }
+
         // Crea una copia del vuelo situada en su punto de origen con la velocidad indicada
         public FlightPlan ClonarEnOrigen(double nuevaVelocidad)
         {
-            return new FlightPlan(id, company, initialPosition.GetX(), initialPosition.GetY(), finalPosition.GetX(), finalPosition.GetY(), nuevaVelocidad);
+            return new FlightPlan(this.id, this.company,
+                this.initialPosition.GetX(), this.initialPosition.GetY(),
+                this.finalPosition.GetX(), this.finalPosition.GetY(),
+                nuevaVelocidad);
         }
 
-        // Calcula los minutos que le faltan al vuelo para llegar a su destino desde su posición actual
+        // Calcula los minutos totales que le faltan al vuelo siguiendo todos sus waypoints activos hasta el destino
         public double TiempoRestante()
         {
-            return currentPosition.Distancia(finalPosition) * 60.0 / velocidad;
-        }
-
-        // Devuelve la posición exacta del avión tras 't' minutos desde su posición actual
-        public Position PosicionEnTiempo(double t)
-        {
-            double distanciaRestante = currentPosition.Distancia(finalPosition);
-            double recorrido = velocidad * t / 60.0;
-
-            // Si ya está en destino o en 't' minutos lo supera, se queda fijo en el destino
-            if (distanciaRestante == 0 || recorrido >= distanciaRestante)
+            if (EnDestino())
             {
-                return new Position(finalPosition.GetX(), finalPosition.GetY());
+                return 0.0;
             }
 
-            double fraccion = recorrido / distanciaRestante;
+            double tiempoTotal = 0.0;
+            Position cursor = this.currentPosition;
+            double velTramo = this.velocidad;
+
+            foreach (WaypointTactico wp in this.waypointsActivos)
+            {
+                double d = cursor.Distancia(wp.GetPunto());
+                velTramo = wp.GetVelocidadTramo();
+                if (velTramo > 0)
+                {
+                    tiempoTotal += (d * 60.0) / velTramo;
+                }
+                cursor = wp.GetPunto();
+            }
+
+            double distFinal = cursor.Distancia(this.finalPosition);
+            double velFinal = (this.waypointsActivos.Count > 0) ? this.velocidadTramoFinal : this.velocidad;
+            if (velFinal > 0)
+            {
+                tiempoTotal += (distFinal * 60.0) / velFinal;
+            }
+
+            return tiempoTotal;
+        }
+
+        // Devuelve la posición exacta del avión tras 't' minutos recorriendo su polilínea de waypoints y velocidades por tramo (parámetros: t; devuelve: Position)
+        public Position PosicionEnTiempo(double t)
+        {
+            if (EnDestino() || t <= 0)
+            {
+                return new Position(this.currentPosition.GetX(), this.currentPosition.GetY());
+            }
+
+            double tiempoPendiente = t;
+            Position cursor = new Position(this.currentPosition.GetX(), this.currentPosition.GetY());
+            double velTramo = this.velocidad;
+
+            foreach (WaypointTactico wp in this.waypointsActivos)
+            {
+                Position objetivo = wp.GetPunto();
+                velTramo = wp.GetVelocidadTramo();
+                double distTramo = cursor.Distancia(objetivo);
+                double alcance = velTramo * tiempoPendiente / 60.0;
+
+                if (distTramo == 0 || alcance >= distTramo)
+                {
+                    double tiempoConsumido = (velTramo > 0) ? (distTramo * 60.0 / velTramo) : 0.0;
+                    tiempoPendiente -= tiempoConsumido;
+                    cursor = new Position(objetivo.GetX(), objetivo.GetY());
+                }
+                else
+                {
+                    double fraccion = alcance / distTramo;
+                    return new Position(
+                        cursor.GetX() + fraccion * (objetivo.GetX() - cursor.GetX()),
+                        cursor.GetY() + fraccion * (objetivo.GetY() - cursor.GetY())
+                    );
+                }
+            }
+
+            double distFinal = cursor.Distancia(this.finalPosition);
+            double velFinal = (this.waypointsActivos.Count > 0) ? this.velocidadTramoFinal : this.velocidad;
+            double alcanceFinal = velFinal * tiempoPendiente / 60.0;
+
+            if (distFinal == 0 || alcanceFinal >= distFinal)
+            {
+                return new Position(this.finalPosition.GetX(), this.finalPosition.GetY());
+            }
+
+            double fracFinal = alcanceFinal / distFinal;
             return new Position(
-                currentPosition.GetX() + fraccion * (finalPosition.GetX() - currentPosition.GetX()),
-                currentPosition.GetY() + fraccion * (finalPosition.GetY() - currentPosition.GetY())
+                cursor.GetX() + fracFinal * (this.finalPosition.GetX() - cursor.GetX()),
+                cursor.GetY() + fracFinal * (this.finalPosition.GetY() - cursor.GetY())
             );
         }
 
@@ -132,34 +327,141 @@ namespace FlightLib
             return Math.Sqrt(distX * distX + distY * distY);
         }
 
-        // Predice si habrá conflicto con el vuelo 'b' en lo que queda de trayectoria (esferas tangentes permitidas)
+        // Predice si habrá conflicto con el vuelo 'b' evaluando todos los vértices temporales mientras ambos estén en vuelo (parámetros: b, distanciaSeguridad; devuelve: bool)
         public bool HayConflictoFuturo(FlightPlan b, double distanciaSeguridad)
         {
-            double tPrimero = Math.Min(this.TiempoRestante(), b.TiempoRestante());
-            double tUltimo = Math.Max(this.TiempoRestante(), b.TiempoRestante());
+            double tLimite = Math.Min(this.TiempoRestante(), b.TiempoRestante());
+            if (tLimite <= 1e-6)
+            {
+                return this.Conflicto(b, distanciaSeguridad);
+            }
 
-            // Tramo 1 [0, tPrimero]: ambos aviones están en movimiento
-            // Tramo 2 [tPrimero, tUltimo]: el primer avión ya aterrizó y el segundo sigue volando
-            double distanciaMinima = Math.Min(
-                this.DistanciaMinimaEnIntervalo(b, 0, tPrimero),
-                this.DistanciaMinimaEnIntervalo(b, tPrimero, tUltimo)
-            );
+            List<double> instantesCambio = new List<double>();
+            instantesCambio.Add(0.0);
 
-            return distanciaMinima < distanciaSeguridad;
+            // Añadimos los instantes en que 'this' cambia de waypoint dentro del horizonte común
+            double tAcum = 0.0;
+            Position cursor = this.currentPosition;
+            foreach (WaypointTactico wp in this.waypointsActivos)
+            {
+                double d = cursor.Distancia(wp.GetPunto());
+                double v = wp.GetVelocidadTramo();
+                if (v > 0) tAcum += (d * 60.0) / v;
+                if (tAcum < tLimite) instantesCambio.Add(tAcum);
+                cursor = wp.GetPunto();
+            }
+
+            // Añadimos los instantes en que 'b' cambia de waypoint dentro del horizonte común
+            double tAcumB = 0.0;
+            Position cursorB = b.currentPosition;
+            foreach (WaypointTactico wp in b.waypointsActivos)
+            {
+                double d = cursorB.Distancia(wp.GetPunto());
+                double v = wp.GetVelocidadTramo();
+                if (v > 0) tAcumB += (d * 60.0) / v;
+                if (tAcumB < tLimite) instantesCambio.Add(tAcumB);
+                cursorB = wp.GetPunto();
+            }
+
+            instantesCambio.Add(tLimite);
+            instantesCambio.Sort();
+
+            for (int i = 0; i < instantesCambio.Count - 1; i++)
+            {
+                double t0 = instantesCambio[i];
+                double t1 = instantesCambio[i + 1];
+                if (t1 - t0 < 1e-6)
+                {
+                    continue;
+                }
+
+                double distMin = this.DistanciaMinimaEnIntervalo(b, t0, t1);
+                if (distMin < distanciaSeguridad)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
-        // Avanza el avión durante el tiempo indicado
+        // Avanza el avión durante 'tiempo' minutos consumiendo waypoints alcanzados y actualizando velocidades por tramo (parámetros: tiempo; no devuelve nada)
         public void Mover(double tiempo)
         {
-            if (EnDestino())
+            if (EnDestino() || tiempo <= 0)
             {
                 this.flightCompleted = true;
                 return;
             }
 
-            Position siguiente = PosicionEnTiempo(tiempo);
-            currentPosition.SetX(siguiente.GetX());
-            currentPosition.SetY(siguiente.GetY());
+            double tiempoPendiente = tiempo;
+            this.tiempoRealVolado += tiempo;
+
+            while (tiempoPendiente > 1e-6 && !EnDestino())
+            {
+                if (this.waypointsActivos.Count > 0)
+                {
+                    WaypointTactico wpActual = this.waypointsActivos.Peek();
+                    this.velocidad = wpActual.GetVelocidadTramo();
+                    Position objetivo = wpActual.GetPunto();
+                    double dist = this.currentPosition.Distancia(objetivo);
+                    double alcance = this.velocidad * tiempoPendiente / 60.0;
+
+                    if (dist == 0 || alcance >= dist)
+                    {
+                        double tConsumido = (this.velocidad > 0) ? (dist * 60.0 / this.velocidad) : 0.0;
+                        this.distanciaRealRecorrida += dist;
+                        this.currentPosition.SetX(objetivo.GetX());
+                        this.currentPosition.SetY(objetivo.GetY());
+                        this.historialRecorrido.Add(new Position(this.currentPosition.GetX(), this.currentPosition.GetY()));
+                        this.waypointsActivos.Dequeue();
+                        tiempoPendiente -= tConsumido;
+
+                        // Al completar el último waypoint, recuperamos la velocidad del tramo final
+                        if (this.waypointsActivos.Count == 0)
+                        {
+                            this.velocidad = this.velocidadTramoFinal;
+                        }
+                    }
+                    else
+                    {
+                        double fraccion = alcance / dist;
+                        double nx = this.currentPosition.GetX() + fraccion * (objetivo.GetX() - this.currentPosition.GetX());
+                        double ny = this.currentPosition.GetY() + fraccion * (objetivo.GetY() - this.currentPosition.GetY());
+                        this.distanciaRealRecorrida += alcance;
+                        this.currentPosition.SetX(nx);
+                        this.currentPosition.SetY(ny);
+                        this.historialRecorrido.Add(new Position(this.currentPosition.GetX(), this.currentPosition.GetY()));
+                        tiempoPendiente = 0.0;
+                    }
+                }
+                else
+                {
+                    double distFinal = this.currentPosition.Distancia(this.finalPosition);
+                    double alcanceFinal = this.velocidad * tiempoPendiente / 60.0;
+
+                    if (distFinal == 0 || alcanceFinal >= distFinal)
+                    {
+                        this.distanciaRealRecorrida += distFinal;
+                        this.currentPosition.SetX(this.finalPosition.GetX());
+                        this.currentPosition.SetY(this.finalPosition.GetY());
+                        this.historialRecorrido.Add(new Position(this.currentPosition.GetX(), this.currentPosition.GetY()));
+                        this.flightCompleted = true;
+                        tiempoPendiente = 0.0;
+                    }
+                    else
+                    {
+                        double fraccion = alcanceFinal / distFinal;
+                        double nx = this.currentPosition.GetX() + fraccion * (this.finalPosition.GetX() - this.currentPosition.GetX());
+                        double ny = this.currentPosition.GetY() + fraccion * (this.finalPosition.GetY() - this.currentPosition.GetY());
+                        this.distanciaRealRecorrida += alcanceFinal;
+                        this.currentPosition.SetX(nx);
+                        this.currentPosition.SetY(ny);
+                        this.historialRecorrido.Add(new Position(this.currentPosition.GetX(), this.currentPosition.GetY()));
+                        tiempoPendiente = 0.0;
+                    }
+                }
+            }
 
             if (EnDestino())
             {
@@ -167,6 +469,7 @@ namespace FlightLib
             }
         }
 
+        // Comprueba si el avión ha llegado exactamente a su destino final
         public bool EnDestino()
         {
             // Comprobamos la distancia real de coordenadas, no las referencias de objeto
@@ -184,11 +487,63 @@ namespace FlightLib
             return this.currentPosition.Distancia(plan.currentPosition);
         }
 
+        // Reinicia el vuelo a su origen limpiando waypoints de desvío y contadores de misión (sin parámetros; no devuelve nada)
         public void Restart()
         {
-            // Creamos una nueva instancia limpia para la posición actual
-            this.currentPosition = new Position(initialPosition.GetX(), initialPosition.GetY());
+            this.currentPosition = new Position(this.initialPosition.GetX(), this.initialPosition.GetY());
+            this.velocidad = this.velocidadNominal;
+            this.velocidadTramoFinal = this.velocidadNominal;
             this.flightCompleted = false;
+            this.waypointsActivos.Clear();
+            this.distanciaRealRecorrida = 0.0;
+            this.tiempoRealVolado = 0.0;
+            this.numeroDesvios = 0;
+            this.historialEventosVuelo.Clear();
+            this.historialRecorrido.Clear();
+            this.historialRecorrido.Add(new Position(this.initialPosition.GetX(), this.initialPosition.GetY()));
+        }
+
+        // Serializa los waypoints activos en una cadena separada por '|' para guardar simulaciones
+        public string SerializarWaypoints() 
+        {
+            if (this.waypointsActivos.Count == 0)
+            {
+                return "NONE";
+            }
+
+            List<string> partes = new List<string>();
+            foreach (WaypointTactico wp in this.waypointsActivos)
+            {
+                partes.Add(wp.Serializar());
+            }
+            return string.Join("|", partes.ToArray());
+        }
+
+        // Restaura la cola de waypoints y métricas internas desde una simulación cargada
+        public void RestaurarDatosTacticos(string cadenaWaypoints, double velNominal, double velTramoFinal, double distRecorrida, double tiempoVolado, int numDesvios)
+        {
+            this.velocidadNominal = velNominal;
+            this.velocidadTramoFinal = velTramoFinal;
+            this.distanciaRealRecorrida = distRecorrida;
+            this.tiempoRealVolado = tiempoVolado;
+            this.numeroDesvios = numDesvios;
+            this.waypointsActivos.Clear();
+
+            if (!string.IsNullOrWhiteSpace(cadenaWaypoints) && cadenaWaypoints != "NONE")
+            {
+                string[] items = cadenaWaypoints.Split('|');
+                for (int i = 0; i < items.Length; i++)
+                {
+                    string[] coords = items[i].Split(':');
+                    if (coords.Length == 3)
+                    {
+                        double wx = Convert.ToDouble(coords[0], CultureInfo.InvariantCulture);
+                        double wy = Convert.ToDouble(coords[1], CultureInfo.InvariantCulture);
+                        double wv = Convert.ToDouble(coords[2], CultureInfo.InvariantCulture);
+                        this.waypointsActivos.Enqueue(new WaypointTactico(wx, wy, wv));
+                    }
+                }
+            }
         }
     }
 }

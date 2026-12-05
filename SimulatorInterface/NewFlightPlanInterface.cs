@@ -38,98 +38,26 @@ namespace SimulatorInterface
             this.listaPlanes = listaPlanes;
         }
 
-        // Carga una simulación completa y su historial
-        private void CargarSimulacion(string[] lineas)
+        // Delega en FlightLib la restauración de una simulación completa incluyendo meteorología y desvíos (parámetros: rutaArchivo; no devuelve nada)
+        private void CargarSimulacion(string rutaArchivo)
         {
-            try
+            double dist = 0;
+            double ciclo = 0;
+
+            if (listaPlanes.CargarSimulacionDesdeArchivo(rutaArchivo, out dist, out ciclo))
             {
-                // Leer los datos generales
-                string[] config = lineas[0].Split(';');
-
-                if (config.Length != 3 || config[0] != "SIMULACION")
-                    throw new FormatException("Formato incorrecto.");
-
-                double distancia = Convert.ToDouble(config[1]);
-                double duracion = Convert.ToDouble(config[2]);
-
-                if (distancia <= 0 || duracion <= 0)
-                    throw new FormatException("Parámetros incorrectos.");
-
-                FlightPlanList nuevos = new FlightPlanList();
-                Stack<List<FlightPlan>> pilaTemporal = new Stack<List<FlightPlan>>();
-                List<FlightPlan> estadoActual = null;
-
-                // Leer los aviones
-                for (int i=1; i<lineas.Length; i++)
-                {
-                    if (string.IsNullOrWhiteSpace(lineas[i]))
-                        continue;
-
-                    if (lineas[i].Trim() == "ESTADO")
-                    {
-                        estadoActual = new List<FlightPlan>();
-                        pilaTemporal.Push(estadoActual);
-                        continue;
-                    }
-
-                    string[] datos = lineas[i].Split(';');
-
-                    if (datos.Length != 10)
-                        throw new FormatException("Datos de vuelo incorrectos.");
-
-                    string id = datos[0].Trim();
-                    string company = datos[1].Trim();
-
-                    double xi = Convert.ToDouble(datos[2]);
-                    double yi = Convert.ToDouble(datos[3]);
-                    double xf = Convert.ToDouble(datos[4]);
-                    double yf = Convert.ToDouble(datos[5]);
-                    double velocidad = Convert.ToDouble(datos[6]);
-
-                    double xa = Convert.ToDouble(datos[7]);
-                    double ya = Convert.ToDouble(datos[8]);
-
-                    bool completado = Convert.ToBoolean(datos[9]);
-
-                    if (id == "" || company == "" || velocidad <= 0)
-                        throw new FormatException("Datos de vuelo no válidos.");
-
-                    FlightPlan avion = new FlightPlan(id, company, xi, yi, xf, yf, velocidad);
-                    avion.GetCurrentPosition().SetX(xa);
-                    avion.GetCurrentPosition().SetY(ya);
-                    avion.SetFlightCompleted(completado);
-
-                    if (estadoActual == null)
-                    {
-                        if (nuevos.ExisteVuelo(id, company))
-                            throw new FormatException("Datos de vuelo duplicados.");
-                        nuevos.AddFlightPlan(avion);
-                    }
-                    else
-                    {
-                        estadoActual.Add(avion);
-                    }
-                }
-
-                if (nuevos.GetIndex() == 0)
-                    throw new FormatException("No hay vuelos guardados.");
-
-                // Sustituir la simulación anterior
-                listaPlanes.SustituirPlanes(nuevos);
-                listaPlanes.RestaurarHistorial(pilaTemporal);
-
-                distanciaCargada = distancia;
-                cicloCargado = duracion;
+                distanciaCargada = dist;
+                cicloCargado = ciclo;
                 simulacionCargada = true;
-
-                MessageBox.Show("Simulation loaded successfully.");
+                MessageBox.Show("Simulation (including weather & tactical detours) loaded successfully.");
                 Close();
             }
-            catch (Exception)
+            else
             {
                 MessageBox.Show("Error loading simulation.");
             }
         }
+
         private void Guardar_Click(object sender, EventArgs e)
         {
             try
@@ -160,7 +88,6 @@ namespace SimulatorInterface
                     FX.Clear();
                     FY.Clear();
                     Speed.Clear();
-                    altitude.Clear();
                 }
             }
             catch (FormatException)
@@ -169,10 +96,11 @@ namespace SimulatorInterface
             }
         }
 
+        // Permite seleccionar un archivo de planes de vuelo, una simulación guardada o un escenario meteorológico (parámetros: sender, e; no devuelve nada)
         private void fileselectorBtn_Click(object sender, EventArgs e)
         {
             OpenFileDialog openfile = new OpenFileDialog();
-            openfile.Title = "Select a flight plan file";
+            openfile.Title = "Select a flight plan, simulation or weather file";
             openfile.Filter = "Text files (*.txt)|*.txt";
 
             if (openfile.ShowDialog() == DialogResult.OK)
@@ -181,9 +109,22 @@ namespace SimulatorInterface
                 string[] lineas = File.ReadAllLines(openfile.FileName);
                 if (lineas.Length > 0 && lineas[0].StartsWith("SIMULACION"))
                 {
-                    CargarSimulacion(lineas);
+                    CargarSimulacion(openfile.FileName);
                     return;
                 }
+
+                // Comprobamos si el fichero contiene definiciones meteorológicas (TORMENTA, TORNADO o NIEBLA)
+                bool esFicheroMeteo = false;
+                for (int k = 0; k < lineas.Length; k++)
+                {
+                    string l = lineas[k].Trim().ToUpper();
+                    if (l.StartsWith("TORMENTA,") || l.StartsWith("TORNADO,") || l.StartsWith("NIEBLA,"))
+                    {
+                        esFicheroMeteo = true;
+                        break;
+                    }
+                }
+
                 progressBarLoad.Visible = true;
                 progressBarLoad.Minimum = 0;
                 progressBarLoad.Maximum = lineas.Length;
@@ -195,14 +136,18 @@ namespace SimulatorInterface
                 {
                     progressBarLoad.Value = i + 1;
                     Application.DoEvents();
-                    System.Threading.Thread.Sleep(150);
+                    System.Threading.Thread.Sleep(100);
 
-                    if (string.IsNullOrWhiteSpace(lineas[i]))
+                    if (string.IsNullOrWhiteSpace(lineas[i]) || lineas[i].Trim().StartsWith("#"))
                     {
                         continue;
                     }
 
-                    if (listaPlanes.CargarUnaLinea(lineas[i]))
+                    bool ok = esFicheroMeteo
+                        ? listaPlanes.GetGestorMeteorologico().CargarUnaLineaMeteo(lineas[i])
+                        : listaPlanes.CargarUnaLinea(lineas[i]);
+
+                    if (ok)
                     {
                         contadorfile++;
                     }
@@ -215,11 +160,18 @@ namespace SimulatorInterface
                 progressBarLoad.Visible = false;
                 if (errores > 0)
                 {
-                    MessageBox.Show($"Se han omitido {errores} líneas por tener errores de formato, datos inválidos o vuelos duplicados.");
+                    MessageBox.Show($"Se han omitido {errores} líneas por tener errores de formato, datos inválidos o elementos duplicados.");
                 }
                 if (contadorfile != 0)
                 {
-                    MessageBox.Show($"You successfully loaded {contadorfile} flights from the file you selected! You now have: {listaPlanes.GetIndex()} flights in total");
+                    if (esFicheroMeteo)
+                    {
+                        MessageBox.Show($"Se han cargado {contadorfile} fenómenos meteorológicos en el espacio aéreo.");
+                    }
+                    else
+                    {
+                        MessageBox.Show($"You successfully loaded {contadorfile} flights from the file you selected! You now have: {listaPlanes.GetIndex()} flights in total");
+                    }
                 }
             }
         }

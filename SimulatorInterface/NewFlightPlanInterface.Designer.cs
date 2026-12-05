@@ -46,8 +46,6 @@
             this.airline = new System.Windows.Forms.TextBox();
             this.label5 = new System.Windows.Forms.Label();
             this.label6 = new System.Windows.Forms.Label();
-            this.label7 = new System.Windows.Forms.Label();
-            this.altitude = new System.Windows.Forms.TextBox();
             this.label8 = new System.Windows.Forms.Label();
             this.label9 = new System.Windows.Forms.Label();
             this.fileselectorBtn = new System.Windows.Forms.Button();
@@ -208,22 +206,6 @@
             this.label6.TabIndex = 17;
             this.label6.Text = "Y";
             // 
-            // label7
-            // 
-            this.label7.AutoSize = true;
-            this.label7.Location = new System.Drawing.Point(27, 560);
-            this.label7.Name = "label7";
-            this.label7.Size = new System.Drawing.Size(96, 20);
-            this.label7.TabIndex = 18;
-            this.label7.Text = "Altitude (FL)";
-            // 
-            // altitude
-            // 
-            this.altitude.Location = new System.Drawing.Point(174, 555);
-            this.altitude.Name = "altitude";
-            this.altitude.Size = new System.Drawing.Size(130, 26);
-            this.altitude.TabIndex = 19;
-            // 
             // label8
             // 
             this.label8.AutoSize = true;
@@ -313,8 +295,6 @@
             this.Controls.Add(this.fileselectorBtn);
             this.Controls.Add(this.label9);
             this.Controls.Add(this.label8);
-            this.Controls.Add(this.altitude);
-            this.Controls.Add(this.label7);
             this.Controls.Add(this.label6);
             this.Controls.Add(this.label5);
             this.Controls.Add(this.airline);
@@ -360,8 +340,6 @@
         private System.Windows.Forms.TextBox airline;
         private System.Windows.Forms.Label label5;
         private System.Windows.Forms.Label label6;
-        private System.Windows.Forms.Label label7;
-        private System.Windows.Forms.TextBox altitude;
         private System.Windows.Forms.Label label8;
         private System.Windows.Forms.Label label9;
         private System.Windows.Forms.Button fileselectorBtn;
