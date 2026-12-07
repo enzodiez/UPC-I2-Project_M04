@@ -27,6 +27,11 @@ namespace SimulatorInterface
         string ultimoAvisoMeteo = "";
         PlanificadorTacticoMeteo planificadorMeteo = new PlanificadorTacticoMeteo();
         GeneradorInformesMision generadorInformes = new GeneradorInformesMision();
+        FlightPlan avionResaltado = null;
+        Bitmap capaEstelas = null;
+        int[] indicesUltimoPuntoPintado = new int[0];
+        double clicDerechoWorldX;
+        double clicDerechoWorldY;
 
         public MainInterface()
         {
@@ -41,7 +46,7 @@ namespace SimulatorInterface
             HabilitarBotonesSimulacion(false);
 
             panel1.Paint += panel1_Paint;
-            panel1.Resize += panel1_Resize; // Evento de redimensionado
+            panel1.Resize += panel1_Resize;
         }
 
         // Convierte una coordenada del plano virtual a píxeles en pantalla
@@ -53,6 +58,15 @@ namespace SimulatorInterface
             int screenX = Convert.ToInt32((worldX / VirtualWidth) * panel1.Width);
             int screenY = Convert.ToInt32((worldY / VirtualHeight) * panel1.Height);
             return new Point(screenX, screenY);
+        }
+
+        // Convierte píxeles de pantalla en coordenadas del plano virtual
+        private PointF ScreenToWorld(int screenX, int screenY)
+        {
+            if (panel1.Width == 0 || panel1.Height == 0) return new PointF(0, 0);
+            float worldX = (float)((screenX / (double)panel1.Width) * VirtualWidth);
+            float worldY = (float)((screenY / (double)panel1.Height) * VirtualHeight);
+            return new PointF(worldX, worldY);
         }
 
         // Escala distancias horizontales
@@ -127,6 +141,9 @@ namespace SimulatorInterface
                     relojAuto.Start();
                 }
             }
+
+            avionResaltado = null;
+            RegenerarCapaEstelasCompleta();
         }
 
         private void addSecurityDistanceAndCycleDurationToolStripMenuItem_Click(object sender, EventArgs e)
@@ -184,6 +201,8 @@ namespace SimulatorInterface
             AgregarVueloAlMapa(new FlightPlan("TEST1", "AIRLINE1", 100, 100, 900, 900, 100));
             AgregarVueloAlMapa(new FlightPlan("TEST2", "AIRLINE2", 100, 900, 900, 100, 100));
             AgregarVueloAlMapa(new FlightPlan("TEST3", "AIRLINE3", 700, 900, 700, 100, 100));
+            avionResaltado = null;
+            RegenerarCapaEstelasCompleta();
             panel1.Invalidate();
             VerificarConflictosFuturos();
         }
@@ -194,20 +213,21 @@ namespace SimulatorInterface
 
         private void CrearIconoAvion(int i, FlightPlan plan)
         {
-            // Calculamos dirección y ángulo
             double dx = plan.GetDestino().GetX() - plan.GetOrigen().GetX();
             double dy = plan.GetDestino().GetY() - plan.GetOrigen().GetY();
             float angulo = (float)(Math.Atan2(dy, dx) * (180.0 / Math.PI)) + 90;
 
+            int tamIcono = CalcularTamanoIconoAvion();
+            int mitad = tamIcono / 2;
+
             aircraftsPics.Add(new PictureBox());
             aircraftsPics[i].Image = RotateImage(planeImage, angulo);
-            aircraftsPics[i].Size = new Size(20, 20);
+            aircraftsPics[i].Size = new Size(tamIcono, tamIcono);
             aircraftsPics[i].SizeMode = PictureBoxSizeMode.StretchImage;
             aircraftsPics[i].BackColor = Color.Transparent;
 
-            // Convertimos las coordenadas virtuales a píxeles de pantalla y restamos 10 para centrar
             Point screenPos = WorldToScreen(plan.GetCurrentPosition().GetX(), plan.GetCurrentPosition().GetY());
-            aircraftsPics[i].Location = new Point(screenPos.X - 10, screenPos.Y - 10);
+            aircraftsPics[i].Location = new Point(screenPos.X - mitad, screenPos.Y - mitad);
 
             panel1.Controls.Add(aircraftsPics[i]);
             aircraftsPics[i].BringToFront();
@@ -216,11 +236,20 @@ namespace SimulatorInterface
 
         private void ActualizarPosicionAviones()
         {
+            int tamIcono = CalcularTamanoIconoAvion();
+            int mitad = tamIcono / 2;
+            bool ocultarAterrizados = (chkOcultarAterrizados != null && chkOcultarAterrizados.Checked);
+
             for (int i = 0; i < listaPlanes.GetIndex(); i++)
             {
                 FlightPlan plan = listaPlanes.GetFlightPlan(i);
+                bool visible = !(ocultarAterrizados && plan.EnDestino());
+                aircraftsPics[i].Visible = visible;
+                if (!visible) continue;
+
                 Point screenPos = WorldToScreen(plan.GetCurrentPosition().GetX(), plan.GetCurrentPosition().GetY());
-                aircraftsPics[i].Location = new Point(screenPos.X - 10, screenPos.Y - 10);
+                aircraftsPics[i].Size = new Size(tamIcono, tamIcono);
+                aircraftsPics[i].Location = new Point(screenPos.X - mitad, screenPos.Y - mitad);
 
                 List<Position> polilinea = plan.ObtenerPolilineaFutura();
                 Position siguienteObjetivo = (polilinea.Count > 0) ? polilinea[0] : plan.GetDestino();
@@ -270,9 +299,6 @@ namespace SimulatorInterface
             Graphics graphics = e.Graphics;
             graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
 
-            using (Pen myPen = new Pen(Color.Green, 2))
-            using (Pen myPen2 = new Pen(Color.Green, 2) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
-            using (Pen penDesvio = new Pen(Color.Cyan, 2) { DashStyle = System.Drawing.Drawing2D.DashStyle.DashDot })
             using (Pen penRutaOriginalTenue = new Pen(Color.FromArgb(75, Color.Gray), 1) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot })
             using (Font fontLabel = new Font("Consolas", 8, FontStyle.Bold))
             using (Brush brushText = new SolidBrush(Color.Lime))
@@ -332,80 +358,117 @@ namespace SimulatorInterface
                     }
                 }
 
-                // 2. DIBUJO DE AERONAVES, ESFERAS DE SEGURIDAD Y POLILÍNEAS DE DESVÍO
+                // 2. DIBUJO DE ESTELAS PERSISTENTES, AERONAVES Y POLILÍNEAS DE DESVÍO
+                AsegurarCapaEstelas();
+                if (capaEstelas != null)
+                {
+                    graphics.DrawImageUnscaled(capaEstelas, 0, 0);
+                }
+
                 float radioPx = ScaleDistanceX(securityDistance / 2.0);
                 float radioPy = ScaleDistanceY(securityDistance / 2.0);
+                bool ocultarAterrizados = (chkOcultarAterrizados != null && chkOcultarAterrizados.Checked);
+                int offsetEtiqueta = (CalcularTamanoIconoAvion() / 2) + 4;
 
                 for (int i = 0; i < listaPlanes.GetIndex(); i++)
                 {
                     FlightPlan plan = listaPlanes.GetFlightPlan(i);
+                    bool enDestino = plan.EnDestino();
+
+                    if (ocultarAterrizados && enDestino)
+                    {
+                        continue;
+                    }
 
                     Point origen = WorldToScreen(plan.GetOrigen().GetX(), plan.GetOrigen().GetY());
                     Point current = WorldToScreen(plan.GetCurrentPosition().GetX(), plan.GetCurrentPosition().GetY());
                     Point destino = WorldToScreen(plan.GetDestino().GetX(), plan.GetDestino().GetY());
 
-                    // Trayectoria realmente efectuada (estela histórica punto a punto)
-                    List<Position> estela = plan.GetHistorialRecorrido();
-                    if (estela != null && estela.Count >= 2)
+                    bool esSeleccionado = (avionResaltado != null && plan == avionResaltado);
+
+                    // Si el avión está seleccionado, dibujamos su estela resaltada en dorado encima de la capa base
+                    if (esSeleccionado)
                     {
-                        for (int h = 0; h < estela.Count - 1; h++)
+                        using (Pen penEstelaResaltada = new Pen(Color.Gold, 3.5f))
                         {
-                            Point pA = WorldToScreen(estela[h].GetX(), estela[h].GetY());
-                            Point pB = WorldToScreen(estela[h + 1].GetX(), estela[h + 1].GetY());
-                            graphics.DrawLine(myPen, pA, pB);
-                        }
-                    }
-                    else
-                    {
-                        graphics.DrawLine(myPen, origen, current);
-                    }
-
-                    if (plan.EstaEnDesvio())
-                    {
-                        // Línea directa original tenue para comparar visualmente el desvío
-                        graphics.DrawLine(penRutaOriginalTenue, current, destino);
-
-                        // Polilínea táctica activa (Posición actual -> W1 -> W2 -> Destino)
-                        List<Position> puntosPolilinea = plan.ObtenerPolilineaFutura();
-                        Point cursorPx = current;
-                        for (int w = 0; w < puntosPolilinea.Count; w++)
-                        {
-                            Point sigPx = WorldToScreen(puntosPolilinea[w].GetX(), puntosPolilinea[w].GetY());
-                            graphics.DrawLine(penDesvio, cursorPx, sigPx);
-
-                            // Dibujamos un rombo amarillo en los waypoints intermedios
-                            if (w < puntosPolilinea.Count - 1)
+                            List<Position> estela = plan.GetHistorialRecorrido();
+                            if (estela != null && estela.Count >= 2)
                             {
-                                Point[] rombo = new Point[] {
-                                    new Point(sigPx.X, sigPx.Y - 5),
-                                    new Point(sigPx.X + 5, sigPx.Y),
-                                    new Point(sigPx.X, sigPx.Y + 5),
-                                    new Point(sigPx.X - 5, sigPx.Y)
-                                };
-                                graphics.FillPolygon(Brushes.Yellow, rombo);
+                                for (int h = 0; h < estela.Count - 1; h++)
+                                {
+                                    Point pA = WorldToScreen(estela[h].GetX(), estela[h].GetY());
+                                    Point pB = WorldToScreen(estela[h + 1].GetX(), estela[h + 1].GetY());
+                                    graphics.DrawLine(penEstelaResaltada, pA, pB);
+                                }
                             }
-                            cursorPx = sigPx;
+                            else
+                            {
+                                graphics.DrawLine(penEstelaResaltada, origen, current);
+                            }
                         }
                     }
-                    else
+
+                    if (!enDestino)
                     {
-                        graphics.DrawLine(myPen2, current, destino);
+                        using (Pen penRutaFuturaActual = esSeleccionado
+                            ? new Pen(Color.Gold, 3.0f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash }
+                            : new Pen(Color.Green, 2) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+                        using (Pen penDesvioActual = esSeleccionado
+                            ? new Pen(Color.Gold, 3.0f) { DashStyle = System.Drawing.Drawing2D.DashStyle.DashDot }
+                            : new Pen(Color.Cyan, 2) { DashStyle = System.Drawing.Drawing2D.DashStyle.DashDot })
+                        {
+                            if (plan.EstaEnDesvio())
+                            {
+                                graphics.DrawLine(penRutaOriginalTenue, current, destino);
+
+                                List<Position> puntosPolilinea = plan.ObtenerPolilineaFutura();
+                                Point cursorPx = current;
+                                for (int w = 0; w < puntosPolilinea.Count; w++)
+                                {
+                                    Point sigPx = WorldToScreen(puntosPolilinea[w].GetX(), puntosPolilinea[w].GetY());
+                                    graphics.DrawLine(penDesvioActual, cursorPx, sigPx);
+
+                                    if (w < puntosPolilinea.Count - 1)
+                                    {
+                                        Point[] rombo = new Point[] {
+                                            new Point(sigPx.X, sigPx.Y - 5),
+                                            new Point(sigPx.X + 5, sigPx.Y),
+                                            new Point(sigPx.X, sigPx.Y + 5),
+                                            new Point(sigPx.X - 5, sigPx.Y)
+                                        };
+                                        graphics.FillPolygon(Brushes.Yellow, rombo);
+                                    }
+                                    cursorPx = sigPx;
+                                }
+                            }
+                            else
+                            {
+                                graphics.DrawLine(penRutaFuturaActual, current, destino);
+                            }
+                        }
                     }
 
-                    string marcaDesvio = plan.EstaEnDesvio() ? " [DESVÍO]" : "";
+                    string marcaDesvio = (!enDestino && plan.EstaEnDesvio()) ? " [DESVÍO]" : "";
                     string info = $"{plan.GetCompany()} {plan.GetId()} ({Math.Round(plan.GetVelocidad(), 0)} kts){marcaDesvio}";
-                    graphics.DrawString(info, fontLabel, plan.EstaEnDesvio() ? brushDesvio : brushText, current.X + 12, current.Y - 6);
+                    Brush brushEtiqueta = esSeleccionado
+                        ? Brushes.Gold
+                        : ((!enDestino && plan.EstaEnDesvio()) ? brushDesvio : brushText);
+                    graphics.DrawString(info, fontLabel, brushEtiqueta, current.X + offsetEtiqueta, current.Y - 6);
 
-                    graphics.DrawEllipse(Pens.Red, current.X - radioPx, current.Y - radioPy, radioPx * 2, radioPy * 2);
+                    // No repintar la distancia de seguridad de los vuelos que ya han llegado a destino
+                    if (!enDestino)
+                    {
+                        graphics.DrawEllipse(Pens.Red, current.X - radioPx, current.Y - radioPy, radioPx * 2, radioPy * 2);
+                    }
                 }
             }
         }
 
         private void panel1_Resize(object sender, EventArgs e)
         {
-            // Si la simulación tiene aviones, los recolocamos al cambiar el tamaño del panel
             if (listaPlanes != null && listaPlanes.GetIndex() > 0)
             {
+                RegenerarCapaEstelasCompleta();
                 ActualizarPosicionAviones();
             }
         }
@@ -508,8 +571,16 @@ namespace SimulatorInterface
         {
             PictureBox picClicado = (PictureBox)sender;
             int indice = aircraftsPics.IndexOf(picClicado);
-            ClickedData fpView = new ClickedData(listaPlanes.GetFlightPlan(indice));
+            FlightPlan seleccionado = listaPlanes.GetFlightPlan(indice);
+
+            // Si vuelves a pinchar el mismo avión, mantiene el resaltado; cambia si pinchas otro
+            avionResaltado = seleccionado;
+            panel1.Invalidate();
+
+            ClickedData fpView = new ClickedData(seleccionado);
             fpView.ShowDialog();
+            panel1.Invalidate();
+
         }
 
         private void AlarmaConflictos()
@@ -586,8 +657,10 @@ namespace SimulatorInterface
         {
             relojAuto.Stop();
             automoverBtn.Text = "Automatic simulation";
+            avionResaltado = null;
             if (listaPlanes.Retroceder())
             {
+                RegenerarCapaEstelasCompleta();
                 ActualizarPosicionAviones();
             }
         }
@@ -625,6 +698,55 @@ namespace SimulatorInterface
             formInforme.Show(); // Ventana no modal: puedes seguir viendo cómo se actualiza el radar en vivo
         }
 
+        private void chkOcultarAterrizados_CheckedChanged(object sender, EventArgs e)
+        {
+            RegenerarCapaEstelasCompleta();
+            ActualizarPosicionAviones();
+        }
+
+        private void trackMeteoAleatoriedad_Scroll(object sender, EventArgs e)
+        {
+            int pct = trackMeteoAleatoriedad.Value;
+            lblMeteoAleatoriedad.Text = $"Aleatoriedad Meteo: {pct}%";
+            listaPlanes.GetGestorMeteorologico().SetFactorAleatoriedad(pct / 100.0);
+        }
+
+        private void panel1_MouseUp(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                // Solo deselecciona el avión si se hace clic izquierdo en el fondo del radar
+                if (avionResaltado != null)
+                {
+                    avionResaltado = null;
+                    panel1.Invalidate();
+                }
+            }
+            else if (e.Button == MouseButtons.Right)
+            {
+                // Abre el menú meteorológico sin perder el avión que tuvieras resaltado
+                PointF worldPos = ScreenToWorld(e.X, e.Y);
+                clicDerechoWorldX = Math.Max(0, Math.Min(VirtualWidth, worldPos.X));
+                clicDerechoWorldY = Math.Max(0, Math.Min(VirtualHeight, worldPos.Y));
+                menuContextualRadar.Show(panel1, e.Location);
+            }
+        }
+
+        private void provocarTormentaAquíToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            InvocarFenomenoEnClicDerecho("TORMENTA");
+        }
+
+        private void provocarTornadoAquíToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            InvocarFenomenoEnClicDerecho("TORNADO");
+        }
+
+        private void provocarNieblaAquíToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            InvocarFenomenoEnClicDerecho("NIEBLA");
+        }
+
         // =======================================================
         // MÉTODOS AUXILIARES
         // =======================================================
@@ -658,6 +780,8 @@ namespace SimulatorInterface
 
             listaPlanes.ResetAll();
             planificadorMeteo.Reiniciar();
+            avionResaltado = null;
+            RegenerarCapaEstelasCompleta();
             ActualizarPosicionAviones();
         }
 
@@ -672,6 +796,7 @@ namespace SimulatorInterface
             saveSimBtn.Enabled = estado;
             undoBtn.Enabled = estado && listaPlanes.PuedeDeshacer();
             chkAutoTactico.Enabled = estado; // Auto Tactical
+            chkOcultarAterrizados.Enabled = estado;
             reportsBtn.Enabled = estado; // Reports
         }
 
@@ -695,7 +820,129 @@ namespace SimulatorInterface
 
             // 2. Avance cinemático de aeronaves (guardando antes estado completo de vuelos + meteo para Undo)
             listaPlanes.Mover(cycleDuration);
+            ActualizarCapaEstelasIncremental();
             ActualizarPosicionAviones();
+        }
+
+        // Calcula el tamaño en píxeles del icono del avión proporcional al escalado del mundo virtual
+        private int CalcularTamanoIconoAvion()
+        {
+            if (panel1.Width <= 0 || panel1.Height <= 0) return 20;
+            double escalaX = panel1.Width / VirtualWidth;
+            double escalaY = panel1.Height / VirtualHeight;
+            double escala = Math.Min(escalaX, escalaY);
+            int tam = (int)Math.Round(24.0 * escala);
+            return Math.Max(14, Math.Min(36, tam));
+        }
+
+        // Asegura que el Bitmap de estelas tenga el tamaño exacto del radar
+        private void AsegurarCapaEstelas()
+        {
+            if (panel1.Width <= 0 || panel1.Height <= 0) return;
+
+            if (capaEstelas == null || capaEstelas.Width != panel1.Width || capaEstelas.Height != panel1.Height)
+            {
+                RegenerarCapaEstelasCompleta();
+            }
+        }
+
+        // Regenera desde cero todas las estelas históricas (usado en Undo, Reset, Resize o cambio de filtro)
+        private void RegenerarCapaEstelasCompleta()
+        {
+            if (panel1.Width <= 0 || panel1.Height <= 0) return;
+
+            if (capaEstelas != null)
+            {
+                capaEstelas.Dispose();
+            }
+            capaEstelas = new Bitmap(panel1.Width, panel1.Height);
+
+            int n = listaPlanes.GetIndex();
+            indicesUltimoPuntoPintado = new int[n];
+
+            using (Graphics g = Graphics.FromImage(capaEstelas))
+            using (Pen penEstela = new Pen(Color.Green, 2))
+            {
+                g.Clear(Color.Transparent);
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+                bool ocultarAterrizados = (chkOcultarAterrizados != null && chkOcultarAterrizados.Checked);
+
+                for (int i = 0; i < n; i++)
+                {
+                    FlightPlan plan = listaPlanes.GetFlightPlan(i);
+                    List<Position> estela = plan.GetHistorialRecorrido();
+                    indicesUltimoPuntoPintado[i] = (estela != null && estela.Count > 0) ? estela.Count - 1 : 0;
+
+                    if (ocultarAterrizados && plan.EnDestino()) continue;
+
+                    if (estela != null && estela.Count >= 2)
+                    {
+                        for (int h = 0; h < estela.Count - 1; h++)
+                        {
+                            Point pA = WorldToScreen(estela[h].GetX(), estela[h].GetY());
+                            Point pB = WorldToScreen(estela[h + 1].GetX(), estela[h + 1].GetY());
+                            g.DrawLine(penEstela, pA, pB);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pinta únicamente los nuevos tramos recorridos desde el último paso (sin repintar el pasado)
+        private void ActualizarCapaEstelasIncremental()
+        {
+            AsegurarCapaEstelas();
+            if (capaEstelas == null) return;
+
+            int n = listaPlanes.GetIndex();
+            if (indicesUltimoPuntoPintado.Length != n)
+            {
+                RegenerarCapaEstelasCompleta();
+                return;
+            }
+
+            bool ocultarAterrizados = (chkOcultarAterrizados != null && chkOcultarAterrizados.Checked);
+
+            using (Graphics g = Graphics.FromImage(capaEstelas))
+            using (Pen penEstela = new Pen(Color.Green, 2))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+                for (int i = 0; i < n; i++)
+                {
+                    FlightPlan plan = listaPlanes.GetFlightPlan(i);
+                    List<Position> estela = plan.GetHistorialRecorrido();
+                    if (estela == null || estela.Count < 2) continue;
+
+                    if (ocultarAterrizados && plan.EnDestino())
+                    {
+                        RegenerarCapaEstelasCompleta();
+                        return;
+                    }
+
+                    int inicio = Math.Max(0, indicesUltimoPuntoPintado[i]);
+                    for (int h = inicio; h < estela.Count - 1; h++)
+                    {
+                        Point pA = WorldToScreen(estela[h].GetX(), estela[h].GetY());
+                        Point pB = WorldToScreen(estela[h + 1].GetX(), estela[h + 1].GetY());
+                        g.DrawLine(penEstela, pA, pB);
+                    }
+                    indicesUltimoPuntoPintado[i] = estela.Count - 1;
+                }
+            }
+        }
+
+        private void InvocarFenomenoEnClicDerecho(string tipo)
+        {
+            FenomenoMeteo creado = listaPlanes.GetGestorMeteorologico().GenerarFenomenoEnPosicion(
+                tipo, clicDerechoWorldX, clicDerechoWorldY);
+
+            if (creado != null)
+            {
+                panel1.Invalidate();
+                AlarmaMeteorologica();
+            }
         }
     }
 }

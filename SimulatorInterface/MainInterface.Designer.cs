@@ -43,14 +43,23 @@
             this.changeSpeedBtn = new System.Windows.Forms.Button();
             this.relojAuto = new System.Windows.Forms.Timer(this.components);
             this.panelBotones = new System.Windows.Forms.Panel();
+            this.reportsBtn = new System.Windows.Forms.Button();
             this.chkAutoTactico = new System.Windows.Forms.CheckBox();
             this.saveSimBtn = new System.Windows.Forms.Button();
             this.guardarBtn = new System.Windows.Forms.Button();
             this.undoBtn = new System.Windows.Forms.Button();
             this.restartBtn = new System.Windows.Forms.Button();
-            this.reportsBtn = new System.Windows.Forms.Button();
+            this.chkOcultarAterrizados = new System.Windows.Forms.CheckBox();
+            this.lblMeteoAleatoriedad = new System.Windows.Forms.Label();
+            this.trackMeteoAleatoriedad = new System.Windows.Forms.TrackBar();
+            this.menuContextualRadar = new System.Windows.Forms.ContextMenuStrip(this.components);
+            this.provocarTormentaAquíToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.provocarTornadoAquíToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.provocarNieblaAquíToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.menuStrip1.SuspendLayout();
             this.panelBotones.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.trackMeteoAleatoriedad)).BeginInit();
+            this.menuContextualRadar.SuspendLayout();
             this.SuspendLayout();
             // 
             // menuStrip1
@@ -113,6 +122,7 @@
             this.panel1.Name = "panel1";
             this.panel1.Size = new System.Drawing.Size(1624, 987);
             this.panel1.TabIndex = 1;
+            this.panel1.MouseUp += new System.Windows.Forms.MouseEventHandler(this.panel1_MouseUp);
             // 
             // moverBtn
             // 
@@ -176,6 +186,9 @@
             // 
             // panelBotones
             // 
+            this.panelBotones.Controls.Add(this.lblMeteoAleatoriedad);
+            this.panelBotones.Controls.Add(this.trackMeteoAleatoriedad);
+            this.panelBotones.Controls.Add(this.chkOcultarAterrizados);
             this.panelBotones.Controls.Add(this.reportsBtn);
             this.panelBotones.Controls.Add(this.chkAutoTactico);
             this.panelBotones.Controls.Add(this.saveSimBtn);
@@ -194,12 +207,22 @@
             this.panelBotones.Size = new System.Drawing.Size(270, 987);
             this.panelBotones.TabIndex = 7;
             // 
+            // reportsBtn
+            // 
+            this.reportsBtn.Location = new System.Drawing.Point(75, 810);
+            this.reportsBtn.Name = "reportsBtn";
+            this.reportsBtn.Size = new System.Drawing.Size(112, 79);
+            this.reportsBtn.TabIndex = 12;
+            this.reportsBtn.Text = "Reports / AI";
+            this.reportsBtn.UseVisualStyleBackColor = true;
+            this.reportsBtn.Click += new System.EventHandler(this.reportsBtn_Click);
+            // 
             // chkAutoTactico
             // 
             this.chkAutoTactico.AutoSize = true;
             this.chkAutoTactico.Checked = true;
             this.chkAutoTactico.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.chkAutoTactico.Location = new System.Drawing.Point(20, 24);
+            this.chkAutoTactico.Location = new System.Drawing.Point(20, 53);
             this.chkAutoTactico.Name = "chkAutoTactico";
             this.chkAutoTactico.Size = new System.Drawing.Size(243, 24);
             this.chkAutoTactico.TabIndex = 11;
@@ -251,15 +274,71 @@
             this.restartBtn.UseVisualStyleBackColor = true;
             this.restartBtn.Click += new System.EventHandler(this.restartBtn_Click);
             // 
-            // reportsBtn
+            // chkOcultarAterrizados
             // 
-            this.reportsBtn.Location = new System.Drawing.Point(75, 810);
-            this.reportsBtn.Name = "reportsBtn";
-            this.reportsBtn.Size = new System.Drawing.Size(112, 79);
-            this.reportsBtn.TabIndex = 12;
-            this.reportsBtn.Text = "Reports / AI";
-            this.reportsBtn.UseVisualStyleBackColor = true;
-            this.reportsBtn.Click += new System.EventHandler(this.reportsBtn_Click);
+            this.chkOcultarAterrizados.AutoSize = true;
+            this.chkOcultarAterrizados.Location = new System.Drawing.Point(20, 83);
+            this.chkOcultarAterrizados.Name = "chkOcultarAterrizados";
+            this.chkOcultarAterrizados.Size = new System.Drawing.Size(218, 24);
+            this.chkOcultarAterrizados.TabIndex = 13;
+            this.chkOcultarAterrizados.Text = "Ocultar vuelos aterrizados";
+            this.chkOcultarAterrizados.UseVisualStyleBackColor = true;
+            this.chkOcultarAterrizados.CheckedChanged += new System.EventHandler(this.chkOcultarAterrizados_CheckedChanged);
+            // 
+            // lblMeteoAleatoriedad
+            // 
+            this.lblMeteoAleatoriedad.AutoSize = true;
+            this.lblMeteoAleatoriedad.Location = new System.Drawing.Point(41, 892);
+            this.lblMeteoAleatoriedad.Name = "lblMeteoAleatoriedad";
+            this.lblMeteoAleatoriedad.Size = new System.Drawing.Size(197, 20);
+            this.lblMeteoAleatoriedad.TabIndex = 15;
+            this.lblMeteoAleatoriedad.Text = "Aleatoriedad Meteo: 100%";
+            // 
+            // trackMeteoAleatoriedad
+            // 
+            this.trackMeteoAleatoriedad.LargeChange = 25;
+            this.trackMeteoAleatoriedad.Location = new System.Drawing.Point(3, 912);
+            this.trackMeteoAleatoriedad.Maximum = 200;
+            this.trackMeteoAleatoriedad.Name = "trackMeteoAleatoriedad";
+            this.trackMeteoAleatoriedad.Size = new System.Drawing.Size(260, 69);
+            this.trackMeteoAleatoriedad.SmallChange = 10;
+            this.trackMeteoAleatoriedad.TabIndex = 100;
+            this.trackMeteoAleatoriedad.TickFrequency = 25;
+            this.trackMeteoAleatoriedad.Value = 100;
+            this.trackMeteoAleatoriedad.Scroll += new System.EventHandler(this.trackMeteoAleatoriedad_Scroll);
+            // 
+            // menuContextualRadar
+            // 
+            this.menuContextualRadar.AccessibleDescription = "";
+            this.menuContextualRadar.AccessibleName = "";
+            this.menuContextualRadar.ImageScalingSize = new System.Drawing.Size(24, 24);
+            this.menuContextualRadar.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.provocarTormentaAquíToolStripMenuItem,
+            this.provocarTornadoAquíToolStripMenuItem,
+            this.provocarNieblaAquíToolStripMenuItem});
+            this.menuContextualRadar.Name = "menuContextualRadar";
+            this.menuContextualRadar.Size = new System.Drawing.Size(273, 133);
+            // 
+            // provocarTormentaAquíToolStripMenuItem
+            // 
+            this.provocarTormentaAquíToolStripMenuItem.Name = "provocarTormentaAquíToolStripMenuItem";
+            this.provocarTormentaAquíToolStripMenuItem.Size = new System.Drawing.Size(272, 32);
+            this.provocarTormentaAquíToolStripMenuItem.Text = "Provocar Tormenta aquí";
+            this.provocarTormentaAquíToolStripMenuItem.Click += new System.EventHandler(this.provocarTormentaAquíToolStripMenuItem_Click);
+            // 
+            // provocarTornadoAquíToolStripMenuItem
+            // 
+            this.provocarTornadoAquíToolStripMenuItem.Name = "provocarTornadoAquíToolStripMenuItem";
+            this.provocarTornadoAquíToolStripMenuItem.Size = new System.Drawing.Size(272, 32);
+            this.provocarTornadoAquíToolStripMenuItem.Text = "Provocar Tornado aquí";
+            this.provocarTornadoAquíToolStripMenuItem.Click += new System.EventHandler(this.provocarTornadoAquíToolStripMenuItem_Click);
+            // 
+            // provocarNieblaAquíToolStripMenuItem
+            // 
+            this.provocarNieblaAquíToolStripMenuItem.Name = "provocarNieblaAquíToolStripMenuItem";
+            this.provocarNieblaAquíToolStripMenuItem.Size = new System.Drawing.Size(272, 32);
+            this.provocarNieblaAquíToolStripMenuItem.Text = "Provocar Niebla aquí";
+            this.provocarNieblaAquíToolStripMenuItem.Click += new System.EventHandler(this.provocarNieblaAquíToolStripMenuItem_Click);
             // 
             // MainInterface
             // 
@@ -279,6 +358,8 @@
             this.menuStrip1.PerformLayout();
             this.panelBotones.ResumeLayout(false);
             this.panelBotones.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.trackMeteoAleatoriedad)).EndInit();
+            this.menuContextualRadar.ResumeLayout(false);
             this.ResumeLayout(false);
             this.PerformLayout();
 
@@ -306,5 +387,12 @@
         private System.Windows.Forms.Button saveSimBtn;
         private System.Windows.Forms.CheckBox chkAutoTactico;
         private System.Windows.Forms.Button reportsBtn;
+        private System.Windows.Forms.CheckBox chkOcultarAterrizados;
+        private System.Windows.Forms.Label lblMeteoAleatoriedad;
+        private System.Windows.Forms.TrackBar trackMeteoAleatoriedad;
+        private System.Windows.Forms.ContextMenuStrip menuContextualRadar;
+        private System.Windows.Forms.ToolStripMenuItem provocarTormentaAquíToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem provocarTornadoAquíToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem provocarNieblaAquíToolStripMenuItem;
     }
 }

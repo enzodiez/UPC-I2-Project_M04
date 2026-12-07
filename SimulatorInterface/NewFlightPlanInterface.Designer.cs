@@ -242,6 +242,7 @@
             this.routeBox.Location = new System.Drawing.Point(779, 375);
             this.routeBox.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
             this.routeBox.Name = "routeBox";
+            this.routeBox.ReadOnly = true;
             this.routeBox.Size = new System.Drawing.Size(346, 26);
             this.routeBox.TabIndex = 23;
             // 

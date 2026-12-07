@@ -12,6 +12,7 @@ namespace FlightLib
         int contadorIds;
         bool generacionAleatoriaActiva;
         double probabilidadAparicionCiclo;
+        double factorAleatoriedad;
         int maximoFenomenosSimultaneos;
         int totalFenomenosGenerados;
 
@@ -23,6 +24,7 @@ namespace FlightLib
             this.contadorIds = 1;
             this.generacionAleatoriaActiva = true;
             this.probabilidadAparicionCiclo = 0.30;
+            this.factorAleatoriedad = 1.0;
             this.maximoFenomenosSimultaneos = 6;
             this.totalFenomenosGenerados = 0;
         }
@@ -35,6 +37,49 @@ namespace FlightLib
         public void SetGeneracionAleatoria(bool activa)
         {
             this.generacionAleatoriaActiva = activa;
+        }
+
+        public double GetFactorAleatoriedad() { return this.factorAleatoriedad; }
+
+        public void SetFactorAleatoriedad(double factor)
+        {
+            this.factorAleatoriedad = Math.Max(0.0, Math.Min(2.5, factor));
+        }
+
+        // Genera un fenómeno concreto en las coordenadas especificadas (independiente del factor de aleatoriedad)
+        public FenomenoMeteo GenerarFenomenoEnPosicion(string tipo, double x, double y)
+        {
+            if (string.IsNullOrWhiteSpace(tipo)) return null;
+            string tipoNorm = tipo.Trim().ToUpper();
+            if (tipoNorm != "TORMENTA" && tipoNorm != "TORNADO" && tipoNorm != "NIEBLA") return null;
+
+            double radioMax = this.rng.Next(55, 88);
+            double rapidez = 1.0 + this.rng.NextDouble() * 1.8;
+            int duracion = this.rng.Next(26, 44);
+
+            if (tipoNorm == "TORNADO")
+            {
+                radioMax = this.rng.Next(28, 42);
+                rapidez = 2.5 + this.rng.NextDouble() * 2.2;
+                duracion = this.rng.Next(18, 28);
+            }
+            else if (tipoNorm == "NIEBLA")
+            {
+                radioMax = this.rng.Next(75, 110);
+                rapidez = 0.5 + this.rng.NextDouble() * 1.0;
+                duracion = this.rng.Next(32, 55);
+            }
+
+            double angulo = this.rng.NextDouble() * 2.0 * Math.PI;
+            double vx = rapidez * Math.Cos(angulo);
+            double vy = rapidez * Math.Sin(angulo);
+
+            string id = tipoNorm.Substring(0, 3) + "-" + this.contadorIds;
+            this.contadorIds++;
+
+            FenomenoMeteo nuevo = new FenomenoMeteo(id, tipoNorm, x, y, vx, vy, radioMax, duracion);
+            AgregarFenomeno(nuevo);
+            return nuevo;
         }
 
         public void LimpiarTodo()
@@ -159,9 +204,10 @@ namespace FlightLib
                 }
             }
 
-            if (this.generacionAleatoriaActiva && this.fenomenosActivos.Count < this.maximoFenomenosSimultaneos)
+            if (this.generacionAleatoriaActiva && this.factorAleatoriedad > 0.0 && this.fenomenosActivos.Count < this.maximoFenomenosSimultaneos)
             {
-                double probEfectiva = (this.fenomenosActivos.Count < 2) ? 0.65 : this.probabilidadAparicionCiclo;
+                double baseProb = (this.fenomenosActivos.Count < 2) ? 0.65 : this.probabilidadAparicionCiclo;
+                double probEfectiva = Math.Min(0.95, baseProb * this.factorAleatoriedad);
                 if (this.rng.NextDouble() < probEfectiva)
                 {
                     if (GenerarFenomenoAleatorio(anchoMapa, altoMapa, vuelosActivos) != null)

@@ -157,7 +157,22 @@ namespace SimulatorInterface
                     }
                 }
 
+                // Forzar llenado visual al 100% antes de ocultar la barra
+                if (progressBarLoad.Maximum > 0)
+                {
+                    progressBarLoad.Value = progressBarLoad.Maximum;
+                    if (progressBarLoad.Maximum > 1)
+                    {
+                        progressBarLoad.Value = progressBarLoad.Maximum - 1;
+                        progressBarLoad.Value = progressBarLoad.Maximum;
+                    }
+                    progressBarLoad.Refresh();
+                    Application.DoEvents();
+                    System.Threading.Thread.Sleep(220);
+                }
+
                 progressBarLoad.Visible = false;
+
                 if (errores > 0)
                 {
                     MessageBox.Show($"Se han omitido {errores} líneas por tener errores de formato, datos inválidos o elementos duplicados.");

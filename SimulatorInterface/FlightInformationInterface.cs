@@ -44,7 +44,21 @@ namespace SimulatorInterface
             for (int i = 0; i < listaPlanes.GetIndex(); i++)
             {
                 FlightPlan plan = listaPlanes.GetFlightPlan(i);
-                (string telefono, string email) = db.AirlineTelEmail(plan.GetCompany());
+
+                string telefono = "N/A";
+                string email = "N/A";
+                try
+                {
+                    var datos = db.AirlineTelEmail(plan.GetCompany());
+                    if (!string.IsNullOrWhiteSpace(datos.Item1)) telefono = datos.Item1;
+                    if (!string.IsNullOrWhiteSpace(datos.Item2)) email = datos.Item2;
+                }
+                catch
+                {
+                    telefono = "Pendiente BD";
+                    email = "Pendiente BD";
+                }
+
                 flightsGrid.Rows[i].HeaderCell.Value = $"Flight Plan {i}";
                 flightsGrid[0, i].Value = plan.GetCompany();
                 flightsGrid[1, i].Value = telefono;

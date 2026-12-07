@@ -56,7 +56,20 @@ namespace SimulatorInterface
             // Rellenamos la fila con los datos del avión seleccionado
             if (avionSeleccionado != null)
             {
-                (string telefono, string email) = db.AirlineTelEmail(avionSeleccionado.GetCompany());
+                string telefono = "N/A";
+                string email = "N/A";
+                try
+                {
+                    var datos = db.AirlineTelEmail(avionSeleccionado.GetCompany());
+                    if (!string.IsNullOrWhiteSpace(datos.Item1)) telefono = datos.Item1;
+                    if (!string.IsNullOrWhiteSpace(datos.Item2)) email = datos.Item2;
+                }
+                catch
+                {
+                    telefono = "Pendiente BD";
+                    email = "Pendiente BD";
+                }
+
                 fpView.Rows[0].Cells[0].Value = avionSeleccionado.GetCompany();
                 fpView.Rows[0].Cells[1].Value = telefono;
                 fpView.Rows[0].Cells[2].Value = email;
