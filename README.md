@@ -3,23 +3,33 @@
 ![C#](https://img.shields.io/badge/Language-C%23%20.NET-239120?style=flat-square&logo=csharp)
 ![Windows Forms](https://img.shields.io/badge/UI-Windows%20Forms-0078D6?style=flat-square&logo=windows)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?style=flat-square&logo=sqlite)
-![Algorithms](https://img.shields.io/badge/Engine-4D%20CPA%20%26%20Graph%20Optimization-FF6F00?style=flat-square)
+![Algorithms](https://img.shields.io/badge/Engine-4D%20CPA%2C%20Graph%20Optimization%20%26%20K--Step%20Envelopes-FF6F00?style=flat-square)
 
-Simulador táctico de control de tráfico aéreo desarrollado en **C# (.NET Framework / Windows Forms)** con arquitectura desacoplada en dos capas (`FlightLib` y `SimulatorInterface`). Integra cinemática continua en 4D ($x, y, t$), detección analítica del Punto de Máximo Acercamiento (**CPA**), resolución global de conflictos mediante **Teoría de Grafos**, un **Motor Meteorológico Estocástico** con ciclo de vida atmosférico, un **Planificador Táctico Acoplado** multi-waypoint en tiempo real, consola de auditoría/telemetría e integración relacional mediante **SQLite**.
+Simulador táctico de control de tráfico aéreo desarrollado en **C# (.NET Framework / Windows Forms)** con arquitectura desacoplada en dos capas (`FlightLib` y `SimulatorInterface`). Integra cinemática continua en 4D ($x, y, t$), detección analítica del Punto de Máximo Acercamiento (**CPA**), resolución global de conflictos mediante **Teoría de Grafos** con viraje frontal simétrico, un **Motor Meteorológico Estocástico** con ciclo de vida atmosférico, un **Planificador Táctico Acoplado** basado en envolventes de peor caso a $K=4$ pasos y partición por subáreas, consola de auditoría/telemetría e integración relacional mediante **SQLite**.
+
+---
+
+## 👥 Equipo de Desarrollo
+
+* **Enzo Díez**
+* **Víctor Crespo**
+* **David Peñalver**
+* **Manel Ruíz**
 
 ---
 
 ## 📋 Tabla de Contenidos
 
-1. [Objetivo del Proyecto](#-objetivo-del-proyecto)
-2. [Arquitectura del Sistema](#-arquitectura-del-sistema)
-3. [Formulación Matemática y Algoritmos](#-formulación-matemática-y-algoritmos)
-4. [Motor Meteorológico y Planificación Táctica](#-motor-meteorológico-y-planificación-táctica)
-5. [Telemetría, Auditoría e Informes de Misión](#-telemetría-auditoría-e-informes-de-misión)
-6. [Persistencia SQLite y Gestión de Aerolíneas (V3)](#-persistencia-sqlite-y-gestión-de-aerolíneas-v3)
-7. [Guía de Uso Paso a Paso](#-guía-de-uso-paso-a-paso)
-8. [Formato de Archivos de Entrada y Persistencia](#-formato-de-archivos-de-entrada-y-persistencia)
-9. [Instalación y Ejecución](#-instalación-y-ejecución)
+1. [Equipo de Desarrollo](#-equipo-de-desarrollo)
+2. [Objetivo del Proyecto](#-objetivo-del-proyecto)
+3. [Arquitectura del Sistema](#-arquitectura-del-sistema)
+4. [Formulación Matemática y Algoritmos](#-formulación-matemática-y-algoritmos)
+5. [Motor Meteorológico y Planificación Táctica](#-motor-meteorológico-y-planificación-táctica)
+6. [Telemetría, Auditoría e Informes de Misión](#-telemetría-auditoría-e-informes-de-misión)
+7. [Persistencia SQLite y Gestión de Aerolíneas (V3)](#-persistencia-sqlite-y-gestión-de-aerolíneas-v3)
+8. [Guía de Uso Paso a Paso](#-guía-de-uso-paso-a-paso)
+9. [Formato de Archivos de Entrada y Persistencia](#-formato-de-archivos-de-entrada-y-persistencia)
+10. [Instalación y Ejecución](#-instalación-y-ejecución)
 
 ---
 
@@ -29,8 +39,8 @@ El objetivo de **ATC Tactical Radar Simulator** es proporcionar una herramienta 
 
 * **Supervisar y simular** múltiples planes de vuelo simultáneos sobre un espacio aéreo virtual de $1500 \times 1000\text{ NM}$ con avance discreto por ciclos ($\Delta t$) o simulación continua automática.
 * **Anticipar pérdidas de separación** antes de que ocurran mediante proyección cinemática 4D sobre polilíneas de vuelo y waypoints intermedios.
-* **Resolver conflictos de tráfico** de forma automatizada ajustando perfiles de velocidad sobre el grafo global de conflictos del sector.
-* **Gestionar contingencias meteorológicas dinámicas** (tormentas convectivas, tornados y bancos de niebla), calculando desvíos laterales óptimos que evitan tanto el núcleo meteorológico como conflictos secundarios con otras aeronaves.
+* **Resolver conflictos de tráfico** de forma automatizada ajustando perfiles de velocidad sobre el grafo global de conflictos del sector y aplicando virajes tácticos simétricos a la derecha ante cruces frontales.
+* **Gestionar contingencias meteorológicas dinámicas** (tormentas convectivas, tornados y bancos de niebla), calculando desvíos laterales geométricos que evitan tanto la envolvente futura del fenómeno como conflictos secundarios con otras aeronaves.
 * **Operar en modo manual o autónomo** con alarmas acústicas y visuales diferenciadas para separación aérea y penetración meteorológica severa.
 * **Auditar y exportar resultados** mediante una consola de telemetría no modal en vivo, bitácora cronológica de decisiones y exportación a `.txt` y `.csv`.
 
@@ -42,7 +52,7 @@ El sistema sigue estrictamente el patrón de separación de responsabilidades en
 
 | Capa | Proyecto | Clases Principales | Responsabilidad |
 | :--- | :--- | :--- | :--- |
-| **Lógica de Dominio y Datos** | `FlightLib` | `Position`, `FlightPlan`, `FlightPlanList`, `WaypointTactico`, `FenomenoMeteo`, `GestorMeteorologico`, `PlanificadorTacticoMeteo`, `GeneradorInformesMision`, `Database` | Cinemática 4D, estela histórica real, detección CPA por tramos, optimización incremental sobre grafos, atmósfera estocástica, replanificación táctica, serialización en disco y acceso SQLite. |
+| **Lógica de Dominio y Datos** | `FlightLib` | `Position`, `FlightPlan`, `FlightPlanList`, `WaypointTactico`, `FenomenoMeteo`, `GestorMeteorologico`, `PlanificadorTacticoMeteo`, `GeneradorInformesMision`, `Database` | Cinemática 4D, estela histórica real, detección CPA por tramos, optimización incremental sobre grafos, atmósfera estocástica, replanificación táctica por envolventes, serialización en disco y acceso SQLite. |
 | **Presentación e Interfaz** | `SimulatorInterface` | `MainInterface`, `NewFlightPlanInterface`, `SecurityCiclesInterface`, `FlightInformationInterface`, `ChangeSpeedsInterface`, `ClickedData`, `MissionReportInterface` | Renderizado radar con escalado proporcional, dibujado de estelas históricas, polilíneas de desvío, celdas meteorológicas, control manual/automático con alarmas sonoras, gestión de aerolíneas y visor no modal de informes. |
 
 ---
@@ -65,10 +75,10 @@ $$s^* = \text{clamp}\left(-\frac{\vec{r}_0 \cdot \vec{e}}{\Vert{}\vec{e}\Vert{}^
 
 Se declara conflicto futuro si $d_{\min} < d_{\text{seguridad}}$ en algún subintervalo, lo cual coincide geométricamente con la tangencia de dos zonas de protección circulares de radio $R = \frac{d_{\text{seguridad}}}{2}$.
 
-### 3. Resolución Global de Conflictos mediante Teoría de Grafos
-* **Modelado:** Se construye una matriz de adyacencia booleana simétrica $M \in \{0, 1\}^{N \times N}$ donde $M_{ij} = 1$ si los vuelos $i$ y $j$ presentan conflicto futuro en 4D.
-* **Optimización Iterativa Incremental:** En hasta 160 iteraciones, el algoritmo selecciona alternativamente el nodo de mayor grado conflictivo ($\text{grado}(i) = \sum_j M_{ij}$) o un nodo conflictivo aleatorio, y evalúa 19 factores de escalado de velocidad $\alpha \in [0.30, 1.90]$ aplicados proporcionalmente a toda la ruta pendiente del avión ($v'_m = \text{clamp}(\alpha \cdot v_m, 70, 650)$).
-* **Actualización Eficiente:** En cada paso candidato únicamente se recalcula la fila y columna del nodo modificado ($O(N)$ en lugar de $O(N^2)$), aceptando los cambios que minimizan el número total de aristas $E(M) = \sum_{i<j} M_{ij}$ hasta alcanzar $E(M) = 0$ sin alterar el estado global si no existe solución pura por velocidades.
+### 3. Resolución Global de Conflictos y Viraje Frontal Simétrico
+* **Grafo de Conflictos:** Se construye una matriz de adyacencia booleana simétrica $M \in \{0, 1\}^{N \times N}$ donde $M_{ij} = 1$ si los vuelos $i$ y $j$ presentan conflicto futuro en 4D.
+* **Optimización Iterativa por Velocidad:** En hasta 300 iteraciones, el algoritmo selecciona alternativamente el nodo de mayor grado conflictivo ($\text{grado}(i) = \sum_j M_{ij}$) o un nodo conflictivo aleatorio, y evalúa 18 factores de escalado de velocidad $\alpha \in [0.30, 2.15]$ aplicados proporcionalmente a toda la ruta pendiente ($v'_m = \text{clamp}(\alpha \cdot v_m, 70, 650)$), actualizando únicamente la fila y columna del nodo modificado ($O(N)$).
+* **Viraje Simétrico a la Derecha (Conflictos Frontales):** Si tras agotar el ajuste de velocidades persiste un conflicto colineal/frontal irresoluble únicamente variando rapidez, el sistema calcula el punto medio de máximo acercamiento $P_{\text{CPA}}$ e inserta un waypoint lateral a la derecha respecto al rumbo de cada aeronave implicada a distancia $\frac{d_{\text{seguridad}}}{2} + 8\text{ NM}$. Una vez superado el cruce y despejado el corredor directo, ambos vuelos cancelan automáticamente el desvío y recuperan su ruta directa.
 
 ---
 
@@ -86,16 +96,28 @@ Cada fenómeno atraviesa cuatro fases según su progreso normalizado $\rho = \fr
 3. **`DISIPACION` ($0.72 \le \rho < 1.0$):** Reducción gradual del radio e intensidad hasta desaparecer.
 4. **`FINALIZADO` ($\rho \ge 1.0$):** Eliminación automática del espacio aéreo.
 
-### 2. Evasión Acoplada Multi-Waypoint (`PlanificadorTacticoMeteo`)
-Cuando el piloto automático táctico está activo (`chkAutoTactico`), en cada ciclo de simulación el planificador:
-1. **Prioriza aeronaves** según su proximidad al fenómeno activo más cercano.
-2. **Evalúa retorno a ruta directa y recorte táctico:** Si un avión en desvío ya tiene despejado el corredor directo al destino (sin meteorología ni conflictos 4D con otros tráficos), cancela sus waypoints y retoma rumbo directo. Si el corredor directo aún no está libre pero recalcular el desvío desde su posición actual ahorra más de $3.5\text{ min}$, recorta la trayectoria suavemente.
-3. **Genera rutas evasivas por carriles paralelos:** Proyecta la posición y el radio futuro del obstáculo meteorológico y construye un abanico de rutas de 1 o 2 waypoints por babor y estribor con factores de holgura escalonados por aeronave para evitar cuellos de botella.
-4. **Minimiza una función de coste multi-objetivo:** Evalúa cada combinación de ruta y perfil de velocidad seleccionando aquella que minimiza:
+### 2. Cómo Piensa y Opera el Planificador Táctico (`PlanificadorTacticoMeteo`)
+Cuando el piloto automático táctico está activo (`chkAutoTactico`), el sistema distingue entre escenarios despejados (resolución pura por velocidades y viraje frontal) y escenarios con meteorología activa, ejecutando el siguiente proceso en cada ciclo:
 
-$$J = \Delta d_{\text{extra}} + 1.5 \cdot \Delta t_{\text{retraso}} + 5000 \cdot N_{\text{conflictos}} + 20000 \cdot N_{\text{intrusionesMeteo}}$$
+1. **Pre-cálculo de Envolventes de Peor Caso ($K = 4$ pasos):**
+   Una única vez por ciclo, cada fenómeno activo proyecta su posición futura, la evolución de su radio según su fase y la dispersión lateral máxima acumulada por cambio aleatorio de rumbo a lo largo de los próximos $K=4$ pasos:
 
-5. **Barrera final de seguridad:** Tras aplicar los desvíos del ciclo, invoca el resolvedor global sobre grafos si existiera cualquier conflicto residual entre aeronaves.
+   $$R_{\text{env}}(k) = R_{\text{futuro}}(k) + \sum_{m=1}^{k} 0.65 \cdot v_{\text{viento}} \cdot \Delta t \cdot \sin\left(\min\left(\frac{\pi}{2},\ m \cdot \theta_{\max}\right)\right)$$
+
+2. **Detección de Invasión y Retorno Automático a Ruta Directa:**
+   Para cada aeronave se comprueba si alguna envolvente corta la línea recta hacia su destino dentro del horizonte temporal de alcance del vuelo. Si un avión estaba desviado (por meteorología o por viraje frontal) y su corredor directo al destino vuelve a estar limpio de amenazas y conflictos 4D, elimina sus waypoints y retoma rumbo directo.
+
+3. **Partición Geométrica por Subárea Mínima:**
+   Cuando un fenómeno invade la trayectoria, la recta $\text{Avión} \to \text{Destino}$ divide los círculos de la envolvente en dos semiplanos (babor y estribor). El planificador estima el área proyectada a cada lado ($\sum E_{s,k}^2$) y selecciona siempre **el lado de menor subárea** para minimizar el rodeo.
+
+4. **Evaluación de Tres Alternativas de Trayectoria:**
+   Para cada fenómeno invasor (encadenando waypoints en orden de cercanía si hay varios), el motor evalúa tres candidatos:
+   * **Alternativa 1 — Ruta Directa / Actual sin Desvío:** Verifica dinámicamente paso a paso en espacio-tiempo si el avión en movimiento realmente coincide con el fenómeno (incluyendo holgura por giro errático de tornados). Si el fenómeno está detrás persiguiendo al avión sin alcanzarlo, mantiene la línea recta sin desviarse.
+   * **Alternativa 2 — Waypoint en Punto Medio de la Subárea ($0.5 \cdot E_s$):** Sitúa el waypoint a mitad de la extensión máxima de la subárea elegida, ofreciendo un desvío suave y de bajo retraso cuando la trayectoria queda limpia.
+   * **Alternativa 3 — Waypoint en Borde Exterior ($E_s + \text{margen}$):** Si el punto medio sigue tocando la proyección del fenómeno o provoca un conflicto aéreo que el borde exterior evita, desplaza el waypoint al contorno exterior más alejado del centro del fenómeno.
+
+5. **Tratamiento Diferenciado de Niebla y Acoplamiento con Tráfico:**
+   Si la evasión responde únicamente a `NIEBLA` y el desvío incrementa la distancia restante en más de un $12\%$ (o genera un conflicto aéreo irresoluble), el avión descarta el desvío y atraviesa la niebla asumiendo la penalización de velocidad. Tras cada replanificación se actualiza incrementalmente su fila/columna en la matriz de conflictos para resolver de inmediato cualquier interacción con el resto del tráfico.
 
 ---
 

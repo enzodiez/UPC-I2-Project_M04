@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 
 namespace FlightLib
 {
@@ -16,7 +15,6 @@ namespace FlightLib
         int maximoFenomenosSimultaneos;
         int totalFenomenosGenerados;
 
-        // Inicializa el gestor meteorológico con parámetros estocásticos por defecto para un sector de 1500x1000
         public GestorMeteorologico()
         {
             this.fenomenosActivos = new List<FenomenoMeteo>();
@@ -24,24 +22,21 @@ namespace FlightLib
             this.rng = new Random();
             this.contadorIds = 1;
             this.generacionAleatoriaActiva = true;
-            this.probabilidadAparicionCiclo = 0.12; // 12% por ciclo si el cielo está despejado
-            this.maximoFenomenosSimultaneos = 4;
+            this.probabilidadAparicionCiclo = 0.30;
+            this.maximoFenomenosSimultaneos = 6;
             this.totalFenomenosGenerados = 0;
         }
 
-        // Getters y configuración
         public List<FenomenoMeteo> GetFenomenosActivos() { return this.fenomenosActivos; }
         public List<string> GetHistorialEventos() { return this.historialEventosMeteo; }
         public int GetTotalGenerados() { return this.totalFenomenosGenerados; }
         public bool EsGeneracionAleatoriaActiva() { return this.generacionAleatoriaActiva; }
 
-        // Activa o desactiva la aparición espontánea de fenómenos meteorológicos durante la simulación
         public void SetGeneracionAleatoria(bool activa)
         {
             this.generacionAleatoriaActiva = activa;
         }
 
-        // Elimina todos los fenómenos activos y reinicia el historial atmosférico
         public void LimpiarTodo()
         {
             this.fenomenosActivos.Clear();
@@ -50,7 +45,6 @@ namespace FlightLib
             this.totalFenomenosGenerados = 0;
         }
 
-        // Añade manualmente o desde fichero un fenómeno meteorológico al espacio aéreo
         public void AgregarFenomeno(FenomenoMeteo fenomeno)
         {
             if (fenomeno != null)
@@ -62,32 +56,66 @@ namespace FlightLib
             }
         }
 
-        // Genera inmediatamente un fenómeno aleatorio realista (Tormenta, Tornado o Niebla) dentro de los límites del radar
-        public FenomenoMeteo GenerarFenomenoAleatorio(double anchoMapa, double altoMapa)
+        public FenomenoMeteo GenerarFenomenoAleatorio(double anchoMapa, double altoMapa, List<FlightPlan> vuelosActivos)
         {
             double tiro = this.rng.NextDouble();
             string tipo = "TORMENTA";
-            double radioMax = this.rng.Next(85, 135);
-            double rapidez = 1.5 + this.rng.NextDouble() * 2.5;
-            int duracion = this.rng.Next(28, 52);
+            double radioMax = this.rng.Next(55, 88);
+            double rapidez = 1.0 + this.rng.NextDouble() * 1.8;
+            int duracion = this.rng.Next(26, 44);
 
-            if (tiro < 0.25)
+            if (tiro < 0.28)
             {
                 tipo = "TORNADO";
-                radioMax = this.rng.Next(35, 55);
-                rapidez = 4.5 + this.rng.NextDouble() * 4.0;
-                duracion = this.rng.Next(18, 32);
+                radioMax = this.rng.Next(28, 42);
+                rapidez = 2.5 + this.rng.NextDouble() * 2.2;
+                duracion = this.rng.Next(18, 28);
             }
             else if (tiro > 0.72)
             {
                 tipo = "NIEBLA";
-                radioMax = this.rng.Next(100, 155);
-                rapidez = 0.6 + this.rng.NextDouble() * 1.4;
-                duracion = this.rng.Next(35, 65);
+                radioMax = this.rng.Next(75, 110);
+                rapidez = 0.5 + this.rng.NextDouble() * 1.0;
+                duracion = this.rng.Next(32, 55);
             }
 
-            double x = this.rng.Next(180, (int)Math.Max(250, anchoMapa - 180));
-            double y = this.rng.Next(150, (int)Math.Max(220, altoMapa - 150));
+            double x = this.rng.Next(150, (int)Math.Max(220, anchoMapa - 150));
+            double y = this.rng.Next(120, (int)Math.Max(180, altoMapa - 120));
+
+            if (vuelosActivos != null && vuelosActivos.Count > 0)
+            {
+                double radioInicial = radioMax * 0.25;
+                double distanciaMinima = radioInicial + 105.0;
+
+                for (int intento = 0; intento < 80; intento++)
+                {
+                    double candX = this.rng.Next(150, (int)Math.Max(220, anchoMapa - 150));
+                    double candY = this.rng.Next(120, (int)Math.Max(180, altoMapa - 120));
+                    Position candPos = new Position(candX, candY);
+
+                    bool cercaDeAvion = false;
+                    for (int i = 0; i < vuelosActivos.Count; i++)
+                    {
+                        FlightPlan av = vuelosActivos[i];
+                        if (av.EnDestino()) continue;
+
+                        if (candPos.Distancia(av.GetCurrentPosition()) < distanciaMinima ||
+                            candPos.Distancia(av.PosicionEnTiempo(1.5)) < distanciaMinima)
+                        {
+                            cercaDeAvion = true;
+                            break;
+                        }
+                    }
+
+                    if (!cercaDeAvion)
+                    {
+                        x = candX;
+                        y = candY;
+                        break;
+                    }
+                }
+            }
+
             double angulo = this.rng.NextDouble() * 2.0 * Math.PI;
             double vx = rapidez * Math.Cos(angulo);
             double vy = rapidez * Math.Sin(angulo);
@@ -100,8 +128,12 @@ namespace FlightLib
             return nuevo;
         }
 
-        // Evoluciona un ciclo todos los fenómenos activos, elimina los disipados y genera nuevos fenómenos aleatorios si procede
         public bool ActualizarCiclo(double duracionCiclo, double anchoMapa, double altoMapa)
+        {
+            return ActualizarCiclo(duracionCiclo, anchoMapa, altoMapa, null);
+        }
+
+        public bool ActualizarCiclo(double duracionCiclo, double anchoMapa, double altoMapa, List<FlightPlan> vuelosActivos)
         {
             bool huboCambiosImportantes = false;
 
@@ -117,7 +149,6 @@ namespace FlightLib
                     this.historialEventosMeteo.Add(f.GetId() + " cambia de fase: " + faseAnterior + " -> " + f.GetFase());
                 }
 
-                // Si sale completamente del espacio aéreo o finaliza su disipación, se retira
                 double px = f.GetPosicion().GetX();
                 double py = f.GetPosicion().GetY();
                 if (f.EstaFinalizado() || px < -100 || px > anchoMapa + 100 || py < -100 || py > altoMapa + 100)
@@ -128,22 +159,21 @@ namespace FlightLib
                 }
             }
 
-            // Proceso estocástico de nacimiento de nuevos fenómenos
             if (this.generacionAleatoriaActiva && this.fenomenosActivos.Count < this.maximoFenomenosSimultaneos)
             {
-                // Si no hay ningún fenómeno activo aumentamos la probabilidad inicial para garantizar dinamismo temprano
-                double probEfectiva = (this.fenomenosActivos.Count == 0) ? 0.35 : this.probabilidadAparicionCiclo;
+                double probEfectiva = (this.fenomenosActivos.Count < 2) ? 0.65 : this.probabilidadAparicionCiclo;
                 if (this.rng.NextDouble() < probEfectiva)
                 {
-                    GenerarFenomenoAleatorio(anchoMapa, altoMapa);
-                    huboCambiosImportantes = true;
+                    if (GenerarFenomenoAleatorio(anchoMapa, altoMapa, vuelosActivos) != null)
+                    {
+                        huboCambiosImportantes = true;
+                    }
                 }
             }
 
             return huboCambiosImportantes;
         }
 
-        // Valida y carga una única línea de un fichero meteorológico (formato: TIPO,X,Y,VX,VY,RADIO_MAX,DURACION)
         public bool CargarUnaLineaMeteo(string linea)
         {
             if (string.IsNullOrWhiteSpace(linea) || linea.Trim().StartsWith("#"))
@@ -154,16 +184,10 @@ namespace FlightLib
             try
             {
                 string[] datos = linea.Split(',');
-                if (datos.Length != 7)
-                {
-                    return false;
-                }
+                if (datos.Length != 7) return false;
 
                 string tipo = datos[0].Trim().ToUpper();
-                if (tipo != "TORMENTA" && tipo != "TORNADO" && tipo != "NIEBLA")
-                {
-                    return false;
-                }
+                if (tipo != "TORMENTA" && tipo != "TORNADO" && tipo != "NIEBLA") return false;
 
                 double x = Convert.ToDouble(datos[1].Trim(), CultureInfo.InvariantCulture);
                 double y = Convert.ToDouble(datos[2].Trim(), CultureInfo.InvariantCulture);
@@ -172,10 +196,7 @@ namespace FlightLib
                 double radioMax = Convert.ToDouble(datos[5].Trim(), CultureInfo.InvariantCulture);
                 int duracion = Convert.ToInt32(datos[6].Trim(), CultureInfo.InvariantCulture);
 
-                if (x < 0 || y < 0 || radioMax <= 5 || duracion < 6)
-                {
-                    return false;
-                }
+                if (x < 0 || y < 0 || radioMax <= 5 || duracion < 6) return false;
 
                 string id = tipo.Substring(0, 3) + "-" + this.contadorIds;
                 this.contadorIds++;
@@ -188,16 +209,12 @@ namespace FlightLib
             }
         }
 
-        // Reconstruye un fenómeno meteorológico completo desde una línea serializada de guardar simulación
         public bool RestaurarFenomenoDesdeLinea(string lineaSerializada)
         {
             try
             {
                 string[] d = lineaSerializada.Split(';');
-                if (d.Length != 12)
-                {
-                    return false;
-                }
+                if (d.Length != 12) return false;
 
                 string id = d[0].Trim();
                 string tipo = d[1].Trim();

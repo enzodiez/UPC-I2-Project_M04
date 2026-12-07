@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace FlightLib
@@ -17,7 +18,22 @@ namespace FlightLib
         int duracionTotalCiclos;
         string fase; // "FORMACION", "MADUREZ", "DISIPACION", "FINALIZADO"
 
-        // Constructor completo para fenómenos generados aleatoriamente, cargados desde archivo o restaurados de simulación
+        public struct CirculoEnvolvente
+        {
+            public double X;
+            public double Y;
+            public double Radio;
+            public double TiempoPaso;
+
+            public CirculoEnvolvente(double x, double y, double radio, double tiempoPaso)
+            {
+                this.X = x;
+                this.Y = y;
+                this.Radio = radio;
+                this.TiempoPaso = tiempoPaso;
+            }
+        }
+
         public FenomenoMeteo(string id, string tipo, double x, double y, double vx, double vy, double radioMaximo, int duracionTotalCiclos)
         {
             this.id = id;
@@ -46,7 +62,6 @@ namespace FlightLib
         public int GetDuracionTotal() { return this.duracionTotalCiclos; }
         public string GetFase() { return this.fase; }
 
-        // Restaura el estado interno exacto al cargar una simulación guardada
         public void RestaurarEstado(int cicloActual, double radioActual, double intensidad, string fase)
         {
             this.cicloActual = cicloActual;
@@ -55,13 +70,11 @@ namespace FlightLib
             this.fase = fase;
         }
 
-        // Indica si el fenómeno ya completó su disipación y debe eliminarse del espacio aéreo
         public bool EstaFinalizado()
         {
             return this.fase == "FINALIZADO";
         }
 
-        // Devuelve el factor multiplicativo de penalización de velocidad si una aeronave penetra el núcleo del fenómeno
         public double ObtenerFactorPenalizacionVelocidad()
         {
             if (this.tipo == "TORNADO") return 0.45;
@@ -69,13 +82,16 @@ namespace FlightLib
             return 0.80; // NIEBLA
         }
 
-        // Indica si el fenómeno supone peligro convectivo severo prohibido para la navegación aérea (tormenta o tornado)
         public bool EsZonaProhibida()
         {
             return this.tipo == "TORMENTA" || this.tipo == "TORNADO";
         }
 
-        // Evoluciona un ciclo de tiempo: desplaza el fenómeno con perturbación estocástica y actualiza su fase de crecimiento/madurez/disipación
+        public bool EsEvitableOpcional()
+        {
+            return this.tipo == "NIEBLA";
+        }
+
         public void EvolucionarCiclo(double duracionCiclo, Random rng)
         {
             if (this.fase == "FINALIZADO")
@@ -92,7 +108,6 @@ namespace FlightLib
                 return;
             }
 
-            // Perturbación estocástica suave en la dirección del viento (mayor erratismo en tornados)
             double amplitudGiro = (this.tipo == "TORNADO") ? 0.35 : 0.14;
             double angulo = Math.Atan2(this.vy, this.vx) + (rng.NextDouble() * 2.0 - 1.0) * amplitudGiro;
             double rapidez = Math.Sqrt(this.vx * this.vx + this.vy * this.vy);
@@ -102,12 +117,10 @@ namespace FlightLib
             this.posicion.SetX(this.posicion.GetX() + this.vx * duracionCiclo);
             this.posicion.SetY(this.posicion.GetY() + this.vy * duracionCiclo);
 
-            // Cálculo de progreso normalizado [0.0, 1.0] para determinar la fase de vida
             double progreso = (double)this.cicloActual / this.duracionTotalCiclos;
 
             if (progreso < 0.25)
             {
-                // Fase 1: Formación y crecimiento progresivo (25% -> 100% del radio)
                 this.fase = "FORMACION";
                 double factorCrec = progreso / 0.25;
                 this.radioActual = this.radioMaximo * (0.25 + 0.75 * factorCrec);
@@ -115,7 +128,6 @@ namespace FlightLib
             }
             else if (progreso < 0.72)
             {
-                // Fase 2: Madurez plena con ligeras pulsaciones atmosféricas
                 this.fase = "MADUREZ";
                 double pulsacion = 0.96 + rng.NextDouble() * 0.08;
                 this.radioActual = this.radioMaximo * pulsacion;
@@ -123,7 +135,6 @@ namespace FlightLib
             }
             else
             {
-                // Fase 3: Disipación gradual hasta desaparecer
                 this.fase = "DISIPACION";
                 double factorDisip = 1.0 - ((progreso - 0.72) / 0.28);
                 this.radioActual = Math.Max(5.0, this.radioMaximo * factorDisip);
@@ -131,13 +142,11 @@ namespace FlightLib
             }
         }
 
-        // Proyecta la posición estimada del centro del fenómeno dentro de 't' minutos
         public Position PosicionFutura(double t)
         {
             return new Position(this.posicion.GetX() + this.vx * t, this.posicion.GetY() + this.vy * t);
         }
 
-        // Proyecta el radio estimado del fenómeno dentro de 't' minutos según su curva de crecimiento/disipación
         public double RadioFuturo(double t, double duracionCiclo)
         {
             if (duracionCiclo <= 0) return this.radioActual;
@@ -161,7 +170,6 @@ namespace FlightLib
             return Math.Max(0.0, this.radioMaximo * factorDisip);
         }
 
-        // Comprueba si un segmento rectilíneo entre 'p1' y 'p2' intersecta con el área de exclusión del fenómeno
         public bool SegmentoIntersecta(Position p1, Position p2, double margenExtra)
         {
             if (this.fase == "FINALIZADO") return false;
@@ -182,7 +190,49 @@ namespace FlightLib
             return dist < (this.radioActual + margenExtra);
         }
 
-        // Serializa el estado completo del fenómeno en una línea de texto para guardar simulaciones
+        // Precalcula la envolvente de alcance máximo en 'kPasos' pasos de reloj usando velocidad del viento,
+        // variación máxima de orientación por paso y evolución del tamaño según fase.
+        public List<CirculoEnvolvente> CalcularEnvolventePeorCaso(int kPasos, double duracionCiclo)
+        {
+            List<CirculoEnvolvente> envolvente = new List<CirculoEnvolvente>();
+            if (this.fase == "FINALIZADO")
+            {
+                return envolvente;
+            }
+
+            double amplitudGiro = (this.tipo == "TORNADO") ? 0.35 : 0.14;
+            double rapidez = Math.Sqrt(this.vx * this.vx + this.vy * this.vy);
+            double desplazamientoPaso = rapidez * duracionCiclo;
+            double dispersionAcumulada = 0.0;
+
+            for (int k = 0; k <= kPasos; k++)
+            {
+                double t = k * duracionCiclo;
+                if (this.cicloActual + k >= this.duracionTotalCiclos && k > 0)
+                {
+                    break;
+                }
+
+                Position ck = PosicionFutura(t);
+                double rk = (k == 0) ? this.radioActual : RadioFuturo(t, duracionCiclo);
+                if (this.fase == "DISIPACION")
+                {
+                    // En disipación tomamos como cota superior el tamaño más grande que tiene actualmente
+                    rk = Math.Max(rk, this.radioActual);
+                }
+
+                if (k > 0)
+                {
+                    double anguloMaxPaso = Math.Min(Math.PI * 0.5, k * amplitudGiro);
+                    dispersionAcumulada += desplazamientoPaso * Math.Sin(anguloMaxPaso) * 0.65;
+                }
+
+                envolvente.Add(new CirculoEnvolvente(ck.GetX(), ck.GetY(), rk + dispersionAcumulada, t));
+            }
+
+            return envolvente;
+        }
+
         public string Serializar()
         {
             return string.Format(CultureInfo.InvariantCulture,
@@ -192,7 +242,6 @@ namespace FlightLib
                 this.intensidad, this.cicloActual, this.duracionTotalCiclos, this.fase);
         }
 
-        // Crea una copia exacta del fenómeno meteorológico en su instante actual para la pila de historial Undo
         public FenomenoMeteo Clonar()
         {
             FenomenoMeteo copia = new FenomenoMeteo(this.id, this.tipo,

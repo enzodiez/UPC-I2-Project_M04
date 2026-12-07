@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading.Tasks;
 using System.IO;
@@ -15,13 +14,11 @@ namespace FlightLib
         Stack<List<FenomenoMeteo>> historialMeteo = new Stack<List<FenomenoMeteo>>();
         GestorMeteorologico gestorMeteo = new GestorMeteorologico();
 
-        // Devuelve el gestor meteorológico asociado a esta lista de planes de vuelo (sin parámetros; devuelve: GestorMeteorologico)
         public GestorMeteorologico GetGestorMeteorologico()
         {
             return this.gestorMeteo;
         }
 
-        // Guarda una instantánea completa de vuelos y fenómenos meteorológicos en las pilas Undo
         private void GuardarEstado()
         {
             List<FlightPlan> estado = new List<FlightPlan>();
@@ -40,13 +37,11 @@ namespace FlightLib
             historialMeteo.Push(estadoMeteo);
         }
 
-        //Métodos para deshacer:
-        public bool PuedeDeshacer() //Comprobar.
+        public bool PuedeDeshacer()
         {
             return historial.Count > 0;
         }
 
-        // Restaura la posición de los vuelos y de los fenómenos meteorológicos al ciclo inmediatamente anterior (sin parámetros; devuelve: bool)
         public bool Retroceder()
         {
             if (historial.Count == 0)
@@ -66,8 +61,6 @@ namespace FlightLib
             return true;
         }
 
-
-        // Serializa en fichero la configuración, los vuelos con sus desvíos, la pila Undo y los fenómenos meteorológicos activos
         public void GuardarEnArchivo(string ruta, double securityDistance, double cycleDuration)
         {
             StreamWriter writer = new StreamWriter(ruta);
@@ -101,7 +94,6 @@ namespace FlightLib
             writer.Close();
         }
 
-        // Formatea una línea de vuelo con sus coordenadas, velocidad actual, waypoints de desvío y métricas
         private string FormatearLineaVueloGuardado(FlightPlan avion)
         {
             return string.Format(System.Globalization.CultureInfo.InvariantCulture,
@@ -120,7 +112,6 @@ namespace FlightLib
                 avion.GetNumeroDesvios());
         }
 
-        // Restaura una simulación completa (vuelos, desvíos, historial Undo y meteorología) desde archivo
         public bool CargarSimulacionDesdeArchivo(string ruta, out double distancia, out double duracion)
         {
             distancia = 0;
@@ -196,7 +187,6 @@ namespace FlightLib
             }
         }
 
-        // Reconstruye un FlightPlan desde una línea guardada (soporta formato base de 10 campos y extendido de 16 campos)
         private FlightPlan ParsearVueloGuardado(string linea)
         {
             string[] datos = linea.Split(';');
@@ -233,7 +223,6 @@ namespace FlightLib
             return avion;
         }
 
-        // Restaura la pila de historial volcando una pila auxiliar leída del fichero
         public void RestaurarHistorial(Stack<List<FlightPlan>> pilaLeida)
         {
             historial.Clear();
@@ -243,7 +232,6 @@ namespace FlightLib
             }
         }
 
-        //Al cargar simulaciones guardadas, necesitamos un método que sustituya los aviones.
         public void SustituirPlanes(FlightPlanList nuevaLista)
         {
             flightsPlans.Clear();
@@ -255,7 +243,6 @@ namespace FlightLib
             historialMeteo.Clear();
         }
 
-        // Elimina el plan de vuelo en el índice indicado si es válido
         public void DeleteFlightPlan(int i)
         {
             if (i >= 0 && i < flightsPlans.Count)
@@ -264,7 +251,6 @@ namespace FlightLib
             }
         }
 
-        //Versión 1:
         public int GetIndex()
         {
             return flightsPlans.Count;
@@ -310,24 +296,18 @@ namespace FlightLib
                 }
             }
         }
-        
+
         public string ComprobarConflictos(double distanciaSeguridad)
         {
             string message = "";
             for (int i = 0; i < flightsPlans.Count; i++)
             {
-                if (flightsPlans[i].EnDestino())
-                {
-                    continue;
-                }
+                if (flightsPlans[i].EnDestino()) continue;
 
                 for (int j = i + 1; j < flightsPlans.Count; j++)
                 {
-                    if (flightsPlans[j].EnDestino())
-                    {
-                        continue;
-                    }
-                    else if (flightsPlans[i].Conflicto(flightsPlans[j], distanciaSeguridad))
+                    if (flightsPlans[j].EnDestino()) continue;
+                    if (flightsPlans[i].Conflicto(flightsPlans[j], distanciaSeguridad))
                     {
                         message += $"¡Conflicto detectado entre {flightsPlans[i].GetCompany()} {flightsPlans[i].GetId()} y {flightsPlans[j].GetCompany()} {flightsPlans[j].GetId()}!\n";
                     }
@@ -375,14 +355,13 @@ namespace FlightLib
 
                     if (flightsPlans[i].HayConflictoFuturo(flightsPlans[j], distanciaSeguridad))
                     {
-                        return true; // Salida inmediata al encontrar el primer conflicto
+                        return true;
                     }
                 }
             }
             return false;
         }
 
-        // Construye la matriz de adyacencia booleana de conflictos futuros entre todas las aeronaves activas
         public bool[,] ConstruirMatrizConflictos(double distanciaSeguridad)
         {
             int n = flightsPlans.Count;
@@ -390,17 +369,11 @@ namespace FlightLib
 
             for (int i = 0; i < n; i++)
             {
-                if (flightsPlans[i].EnDestino())
-                {
-                    continue;
-                }
+                if (flightsPlans[i].EnDestino()) continue;
 
                 for (int j = i + 1; j < n; j++)
                 {
-                    if (flightsPlans[j].EnDestino())
-                    {
-                        continue;
-                    }
+                    if (flightsPlans[j].EnDestino()) continue;
 
                     if (flightsPlans[i].HayConflictoFuturo(flightsPlans[j], distanciaSeguridad))
                     {
@@ -412,7 +385,26 @@ namespace FlightLib
             return matriz;
         }
 
-        // Cuenta el número total de conflictos (aristas) en la matriz de adyacencia booleana
+        public void ActualizarFilaColumnaMatriz(bool[,] matriz, int indice, double distanciaSeguridad)
+        {
+            int n = flightsPlans.Count;
+            if (indice < 0 || indice >= n) return;
+
+            for (int j = 0; j < n; j++)
+            {
+                if (j == indice)
+                {
+                    matriz[indice, j] = false;
+                    continue;
+                }
+
+                bool hayConf = !flightsPlans[indice].EnDestino() && !flightsPlans[j].EnDestino()
+                    && flightsPlans[indice].HayConflictoFuturo(flightsPlans[j], distanciaSeguridad);
+                matriz[indice, j] = hayConf;
+                matriz[j, indice] = hayConf;
+            }
+        }
+
         private int ContarAristasConflicto(bool[,] matriz)
         {
             int n = matriz.GetLength(0);
@@ -421,47 +413,29 @@ namespace FlightLib
             {
                 for (int j = i + 1; j < n; j++)
                 {
-                    if (matriz[i, j])
-                    {
-                        total++;
-                    }
+                    if (matriz[i, j]) total++;
                 }
             }
             return total;
         }
 
-        // Resuelve conflictos mediante optimización iterativa incremental sobre el grafo de adyacencia
+        // Resuelve todos los conflictos resolubles por velocidad; si queda alguno (frontal), deja las mejoras aplicadas y devuelve false
         public bool ResolverConflicto(double distanciaSeguridad)
         {
             int n = flightsPlans.Count;
-            if (n < 2)
-            {
-                return false;
-            }
+            if (n < 2) return false;
 
             bool[,] matriz = ConstruirMatrizConflictos(distanciaSeguridad);
             int conflictosActuales = ContarAristasConflicto(matriz);
-            if (conflictosActuales == 0)
-            {
-                return true;
-            }
+            if (conflictosActuales == 0) return true;
 
-            FlightPlan[] respaldoGlobal = new FlightPlan[n];
-            for (int i = 0; i < n; i++)
-            {
-                respaldoGlobal[i] = flightsPlans[i].ClonarCompleto();
-            }
-
-            double[] factores = new double[] { 0.30, 0.40, 0.50, 0.60, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00, 1.05, 1.10, 1.15, 1.20, 1.30, 1.45, 1.65, 1.90 };
+            double[] factores = new double[] { 0.30, 0.40, 0.50, 0.60, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.05, 1.10, 1.15, 1.25, 1.40, 1.60, 1.85, 2.15 };
             Random rng = new Random(42);
-            int maxIteraciones = 160;
+            int maxIteraciones = 300;
 
             for (int iter = 0; iter < maxIteraciones; iter++)
             {
-                if (conflictosActuales == 0)
-                {
-                    return true;
-                }
+                if (conflictosActuales == 0) return true;
 
                 List<int> nodosEnConflicto = new List<int>();
                 int maxGrado = 0;
@@ -489,7 +463,6 @@ namespace FlightLib
                     ? nodoMaxGrado
                     : nodosEnConflicto[rng.Next(0, nodosEnConflicto.Count)];
 
-                // Contamos aristas actuales incidentes en nodoElegido
                 int aristasAntesNodo = 0;
                 for (int j = 0; j < n; j++)
                 {
@@ -530,45 +503,21 @@ namespace FlightLib
                 flightsPlans[nodoElegido] = respaldoAvion.ClonarCompleto();
                 flightsPlans[nodoElegido].EscalarVelocidadesRuta(mejorFactor);
 
-                // Actualizamos únicamente la fila/columna de nodoElegido en la matriz
-                for (int j = 0; j < n; j++)
-                {
-                    if (j == nodoElegido) continue;
-                    bool hayConf = !flightsPlans[nodoElegido].EnDestino() && !flightsPlans[j].EnDestino()
-                        && flightsPlans[nodoElegido].HayConflictoFuturo(flightsPlans[j], distanciaSeguridad);
-                    matriz[nodoElegido, j] = hayConf;
-                    matriz[j, nodoElegido] = hayConf;
-                }
+                ActualizarFilaColumnaMatriz(matriz, nodoElegido, distanciaSeguridad);
                 conflictosActuales = ContarAristasConflicto(matriz);
             }
 
-            if (conflictosActuales == 0)
-            {
-                return true;
-            }
-
-            for (int i = 0; i < n; i++)
-            {
-                flightsPlans[i] = respaldoGlobal[i].ClonarCompleto();
-            }
-            return false;
+            return conflictosActuales == 0;
         }
 
-        // Valida y añade un único plan de vuelo a partir de una línea de texto CSV; devuelve true si se cargó correctamente
         public bool CargarUnaLinea(string linea)
         {
-            if (string.IsNullOrWhiteSpace(linea))
-            {
-                return false;
-            }
+            if (string.IsNullOrWhiteSpace(linea)) return false;
 
             try
             {
                 string[] datos = linea.Split(',');
-                if (datos.Length != 7)
-                {
-                    return false;
-                }
+                if (datos.Length != 7) return false;
 
                 string id = datos[0].Trim();
                 string company = datos[1].Trim();
@@ -592,7 +541,6 @@ namespace FlightLib
             }
         }
 
-        // Reinicia todos los vuelos a su origen, vacía la pila Undo y limpia los fenómenos meteorológicos (sin parámetros; no devuelve nada)
         public void ResetAll()
         {
             for (int i = 0; i < flightsPlans.Count; i++)
@@ -604,7 +552,6 @@ namespace FlightLib
             historialMeteo.Clear();
         }
 
-        // Comprueba si asignar 'nuevaVelocidad' al avión indicado provoca conflictos desde el inicio de la simulación
         public bool HayConflictoConNuevaVelocidad(int indiceAvion, double nuevaVelocidad, double distanciaSeguridad)
         {
             FlightPlan planModificado = flightsPlans[indiceAvion].ClonarEnOrigen(nuevaVelocidad);
@@ -624,7 +571,6 @@ namespace FlightLib
             return false;
         }
 
-        // Comprueba si ya existe un plan de vuelo con la misma aerolínea e identificador
         public bool ExisteVuelo(string id, string company)
         {
             for (int i = 0; i < flightsPlans.Count; i++)

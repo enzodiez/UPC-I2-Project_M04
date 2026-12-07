@@ -9,7 +9,9 @@ namespace FlightLib
         int totalReplanificaciones;
         int conflictosEvitadosEnDesvio;
 
-        // Inicializa el planificador táctico acoplado de meteorología y separación aérea (sin parámetros; no devuelve nada)
+        const int HORIZONTE_PASOS_K = 4;
+        const int MAX_ITERACIONES_BUCLE = 10;
+
         public PlanificadorTacticoMeteo()
         {
             this.bitacoraDecisiones = new List<string>();
@@ -17,12 +19,10 @@ namespace FlightLib
             this.conflictosEvitadosEnDesvio = 0;
         }
 
-        // Getters de telemetría para informes
         public List<string> GetBitacoraDecisiones() { return this.bitacoraDecisiones; }
         public int GetTotalReplanificaciones() { return this.totalReplanificaciones; }
         public int GetConflictosEvitadosEnDesvio() { return this.conflictosEvitadosEnDesvio; }
 
-        // Reinicia los contadores y bitácoras del planificador (sin parámetros; no devuelve nada)
         public void Reiniciar()
         {
             this.bitacoraDecisiones.Clear();
@@ -30,361 +30,641 @@ namespace FlightLib
             this.conflictosEvitadosEnDesvio = 0;
         }
 
-        // Ejecuta un ciclo completo de supervisión autónoma: actualiza meteorología, replanifica desvíos multi-waypoint y resuelve conflictos acoplados
         public List<string> EjecutarCicloAutonomo(FlightPlanList listaPlanes, double distanciaSeguridad, double duracionCiclo, double anchoMapa, double altoMapa)
         {
             List<string> eventosCiclo = new List<string>();
-            if (listaPlanes == null || listaPlanes.GetIndex() == 0)
+            int n = (listaPlanes != null) ? listaPlanes.GetIndex() : 0;
+            if (n == 0) return eventosCiclo;
+
+            List<FlightPlan> vuelos = new List<FlightPlan>();
+            for (int k = 0; k < n; k++)
             {
-                return eventosCiclo;
+                vuelos.Add(listaPlanes.GetFlightPlan(k));
             }
 
             GestorMeteorologico meteo = listaPlanes.GetGestorMeteorologico();
-            meteo.ActualizarCiclo(duracionCiclo, anchoMapa, altoMapa);
-
+            meteo.ActualizarCiclo(duracionCiclo, anchoMapa, altoMapa, vuelos);
             List<FenomenoMeteo> fenomenos = meteo.GetFenomenosActivos();
 
-            // Ordenamos índices de aeronaves por urgencia (menor distancia a algún fenómeno activo)
-            List<int> ordenPrioridad = ObtenerOrdenPrioridadAviones(listaPlanes, fenomenos);
+            double distSepObjetivo = distanciaSeguridad * 1.05;
 
-            for (int idx = 0; idx < ordenPrioridad.Count; idx++)
+            // =========================================================================
+            // CASO 1: NO HAY FENÓMENOS METEOROLÓGICOS ACTIVOS
+            // =========================================================================
+            if (fenomenos == null || fenomenos.Count == 0)
             {
-                int i = ordenPrioridad[idx];
-                FlightPlan avion = listaPlanes.GetFlightPlan(i);
-                if (avion.EnDestino())
+                for (int i = 0; i < n; i++)
                 {
-                    continue;
+                    FlightPlan av = listaPlanes.GetFlightPlan(i);
+                    if (!av.EnDestino() && av.EstaEnDesvio())
+                    {
+                        FlightPlan testDirecto = av.ClonarCompleto();
+                        testDirecto.LimpiarDesvioYRetornarRutaDirecta("Test");
+                        if (!TieneConflictoConAlguno(listaPlanes, i, testDirecto, distSepObjetivo))
+                        {
+                            av.LimpiarDesvioYRetornarRutaDirecta("Corredor directo despejado");
+                        }
+                    }
                 }
 
-                // 1. Si estaba en desvío, comprobamos retorno directo o recorte táctico de desvío
-                if (avion.EstaEnDesvio())
+                ResolverTodosConflictosAereos(listaPlanes, distSepObjetivo, anchoMapa, altoMapa, eventosCiclo);
+                return eventosCiclo;
+            }
+
+            // =========================================================================
+            // CASO 2: HAY FENÓMENOS METEOROLÓGICOS ACTIVOS
+            // =========================================================================
+            Dictionary<string, List<FenomenoMeteo.CirculoEnvolvente>> envolventes = new Dictionary<string, List<FenomenoMeteo.CirculoEnvolvente>>();
+            for (int f = 0; f < fenomenos.Count; f++)
+            {
+                FenomenoMeteo fen = fenomenos[f];
+                if (!fen.EstaFinalizado())
                 {
-                    if (!RutaDirectaInterceptaMeteo(avion, fenomenos, distanciaSeguridad, duracionCiclo) &&
-                        !RutaDirectaGeneraConflictoAereo(listaPlanes, i, distanciaSeguridad))
+                    envolventes[fen.GetId()] = fen.CalcularEnvolventePeorCaso(HORIZONTE_PASOS_K, duracionCiclo);
+                }
+            }
+
+            bool[,] matrizConflictos = listaPlanes.ConstruirMatrizConflictos(distSepObjetivo);
+
+            for (int iter = 0; iter < MAX_ITERACIONES_BUCLE; iter++)
+            {
+                bool huboAlgunaModificacion = false;
+
+                for (int i = 0; i < n; i++)
+                {
+                    FlightPlan avion = listaPlanes.GetFlightPlan(i);
+                    if (avion.EnDestino()) continue;
+
+                    List<FenomenoMeteo> invasoresRecta = ObtenerFenomenosQueInvadenTrayectoria(
+                        avion, avion.GetCurrentPosition(), avion.GetDestino(), fenomenos, envolventes);
+
+                    // Retorno a ruta directa tanto para desvíos meteo como para virajes frontales de tráfico
+                    if (avion.EstaEnDesvio() && invasoresRecta.Count == 0)
                     {
-                        avion.LimpiarDesvioYRetornarRutaDirecta("Corredor directo despejado tras evolución atmosférica");
-                        string msgRet = avion.GetId() + " retoma ruta directa a destino.";
-                        eventosCiclo.Add(msgRet);
-                        this.bitacoraDecisiones.Add(msgRet);
-                        continue;
+                        FlightPlan testDirecto = avion.ClonarCompleto();
+                        testDirecto.LimpiarDesvioYRetornarRutaDirecta("Test");
+                        if (!TieneConflictoConAlguno(listaPlanes, i, testDirecto, distSepObjetivo))
+                        {
+                            avion.LimpiarDesvioYRetornarRutaDirecta("Corredor directo despejado");
+                            listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, i, distSepObjetivo);
+                            huboAlgunaModificacion = true;
+                            continue;
+                        }
                     }
 
-                    // Recorte táctico de desvío solo si el waypoint activo aún queda lejos (> 120 u.)
-                    List<Position> poli = avion.ObtenerPolilineaFutura();
-                    double distPrimerWp = (poli.Count > 1) ? avion.GetCurrentPosition().Distancia(poli[0]) : 0.0;
-                    if (distPrimerWp > 120.0)
-                    {
-                        double tiempoRestanteActual = avion.TiempoRestante();
-                        FlightPlan clonOptimizado = avion.ClonarCompleto();
-                        FlightPlanList listaTemp = new FlightPlanList();
-                        for (int k = 0; k < listaPlanes.GetIndex(); k++)
-                        {
-                            listaTemp.AddFlightPlan((k == i) ? clonOptimizado : listaPlanes.GetFlightPlan(k).ClonarCompleto());
-                        }
+                    List<FenomenoMeteo> fenomenosAEvaluar = CombinarConTrackeados(avion, invasoresRecta, fenomenos);
 
-                        if (ReplanificarAvionAcoplado(listaTemp, i, fenomenos, distanciaSeguridad, duracionCiclo, anchoMapa, altoMapa, "Recorte táctico de desvío"))
+                    if (fenomenosAEvaluar.Count > 0)
+                    {
+                        bool rutaActualizada = CalcularYValidarDesvioMeteoParaAvion(
+                            listaPlanes, i, fenomenosAEvaluar, envolventes,
+                            matrizConflictos, distSepObjetivo, duracionCiclo, anchoMapa, altoMapa, eventosCiclo);
+
+                        if (rutaActualizada)
                         {
-                            if (!PolilineaActualInterceptaMeteo(clonOptimizado, fenomenos, distanciaSeguridad, duracionCiclo) &&
-                                !TieneConflictoAereoConAlguno(listaTemp, i, distanciaSeguridad) &&
-                                (tiempoRestanteActual - clonOptimizado.TiempoRestante()) > 3.5)
+                            huboAlgunaModificacion = true;
+                        }
+                    }
+                    else
+                    {
+                        if (FilaTieneConflictos(matrizConflictos, i))
+                        {
+                            if (ResolverConflictosDeAvion(listaPlanes, i, matrizConflictos, distSepObjetivo, anchoMapa, altoMapa, eventosCiclo))
                             {
-                                avion.AsignarRutaDesvio(
-                                    ObtenerWaypointsDesdePolilinea(clonOptimizado),
-                                    clonOptimizado.GetVelocidadTramoFinal(),
-                                    "Recorte táctico de desvío");
-                                string msgRec = avion.GetId() + " recorta desvío activo ahorrando " + Math.Round(tiempoRestanteActual - clonOptimizado.TiempoRestante(), 1) + " min.";
-                                eventosCiclo.Add(msgRec);
-                                this.bitacoraDecisiones.Add(msgRec);
-                                continue;
+                                huboAlgunaModificacion = true;
                             }
                         }
                     }
                 }
 
-                // 2. Comprobamos si la polilínea actual del avión atraviesa algún fenómeno o provoca conflicto con otro vuelo
-                bool riesgoMeteo = PolilineaActualInterceptaMeteo(avion, fenomenos, distanciaSeguridad, duracionCiclo);
-                bool riesgoTrafico = TieneConflictoAereoConAlguno(listaPlanes, i, distanciaSeguridad);
-
-                if (riesgoMeteo || riesgoTrafico)
+                if (!huboAlgunaModificacion && !MatrizTieneConflictos(matrizConflictos))
                 {
-                    string motivo = riesgoMeteo ? "Evasión fenómeno meteorológico" : "Separación táctica de tráfico";
-                    bool resuelto = ReplanificarAvionAcoplado(listaPlanes, i, fenomenos, distanciaSeguridad, duracionCiclo, anchoMapa, altoMapa, motivo);
-                    if (resuelto)
-                    {
-                        this.totalReplanificaciones++;
-                        string msg = avion.GetId() + " replanificado (" + motivo + ") -> vel=" + Math.Round(avion.GetVelocidad(), 0) + " kts";
-                        eventosCiclo.Add(msg);
-                        this.bitacoraDecisiones.Add(msg);
-                    }
+                    break;
                 }
             }
 
-            // 3. Barrera final de seguridad: garantiza separación global tras cualquier desvío, recorte o retorno directo
-            if (listaPlanes.CompruebaConflicto(distanciaSeguridad))
+            if (MatrizTieneConflictos(matrizConflictos))
             {
-                if (listaPlanes.ResolverConflicto(distanciaSeguridad))
-                {
-                    string msgSeg = "Ajuste global de velocidades aplicado para garantizar separación libre de conflictos.";
-                    eventosCiclo.Add(msgSeg);
-                    this.bitacoraDecisiones.Add(msgSeg);
-                }
+                ResolverTodosConflictosAereos(listaPlanes, distSepObjetivo, anchoMapa, altoMapa, eventosCiclo);
             }
 
             return eventosCiclo;
         }
 
-        // Busca mediante realimentación cerrada la combinación óptima de waypoints de desvío y velocidades por tramo que evita meteo y conflictos aéreos (parámetros: listaPlanes, indiceAvion, fenomenos, distSeg, ciclo, anchoMapa, altoMapa, motivo; devuelve: bool)
-        private bool ReplanificarAvionAcoplado(FlightPlanList listaPlanes, int indiceAvion, List<FenomenoMeteo> fenomenos, double distSeg, double ciclo, double anchoMapa, double altoMapa, string motivo)
+        private List<WaypointTactico> ElegirMejorPropuestaWaypoints(
+            FlightPlanList listaPlanes, int indiceAvion, FlightPlan baseAvion,
+            List<WaypointTactico> wpsMedio, List<WaypointTactico> wpsBorde,
+            List<FenomenoMeteo> fenomenosAEvaluar, double duracionCiclo, double distSep)
+        {
+            if (wpsMedio.Count == 0) return wpsBorde;
+            if (wpsBorde.Count == 0) return wpsMedio;
+
+            FlightPlan candMedio = baseAvion.ClonarCompleto();
+            candMedio.AsignarRutaDesvio(wpsMedio, baseAvion.GetVelocidadNominal(), "Test medio");
+            bool medioEntraMeteo = TrayectoriaEntraEnFenomenos(candMedio, fenomenosAEvaluar, duracionCiclo, 6.0);
+            bool medioConflicto = TieneConflictoConAlguno(listaPlanes, indiceAvion, candMedio, distSep);
+
+            FlightPlan candBorde = baseAvion.ClonarCompleto();
+            candBorde.AsignarRutaDesvio(wpsBorde, baseAvion.GetVelocidadNominal(), "Test borde");
+            bool bordeEntraMeteo = TrayectoriaEntraEnFenomenos(candBorde, fenomenosAEvaluar, duracionCiclo, 6.0);
+            bool bordeConflicto = TieneConflictoConAlguno(listaPlanes, indiceAvion, candBorde, distSep);
+
+            // Si el punto medio ya es limpio de meteo y conflictos, lo preferimos por menor desvío
+            if (!medioEntraMeteo && !medioConflicto)
+            {
+                return wpsMedio;
+            }
+
+            // Si el borde exterior evita entrar en el fenómeno cuando el punto medio sí entraba, elegimos el borde exterior
+            if (medioEntraMeteo && !bordeEntraMeteo)
+            {
+                return wpsBorde;
+            }
+
+            // Si ambos evitan o ambos tocan, elegimos el que no tenga conflictos aéreos (o el punto medio por defecto)
+            if (medioConflicto && !bordeConflicto)
+            {
+                return wpsBorde;
+            }
+
+            return wpsMedio;
+        }
+
+        private bool CalcularYValidarDesvioMeteoParaAvion(
+            FlightPlanList listaPlanes, int indiceAvion,
+            List<FenomenoMeteo> fenomenosAEvaluar,
+            Dictionary<string, List<FenomenoMeteo.CirculoEnvolvente>> envolventes,
+            bool[,] matrizConflictos, double distSep, double duracionCiclo, double anchoMapa, double altoMapa, List<string> eventosCiclo)
         {
             FlightPlan avion = listaPlanes.GetFlightPlan(indiceAvion);
-            double velBase = avion.GetVelocidadNominal();
+            Position origen = avion.GetCurrentPosition();
+            Position destino = avion.GetDestino();
 
-            // Generamos candidatos de ruta: ruta directa (0 waypoints) + abanico de rutas multi-waypoint por ambos flancos
-            List<List<Position>> rutasCandidatas = new List<List<Position>>();
-            rutasCandidatas.Add(new List<Position>()); // Candidato 0: cambio puro de velocidad sin desvío lateral
-
-            FenomenoMeteo obstaculoPrincipal = BuscarPrimerFenomenoEnRuta(avion.GetCurrentPosition(), avion.GetDestino(), fenomenos, distSeg, ciclo);
-            if (obstaculoPrincipal != null)
+            // 1) Comprobamos si ir directo al destino (o mantener la ruta actual) es completamente seguro
+            //    incluyendo el margen de giro errático del fenómeno (p.ej. si el fenómeno va detrás persiguiendo pero sin alcanzar)
+            FlightPlan candDirecto = avion.ClonarCompleto();
+            candDirecto.LimpiarDesvioYRetornarRutaDirecta("Test directo");
+            if (!TrayectoriaEntraEnFenomenos(candDirecto, fenomenosAEvaluar, duracionCiclo, 10.0) &&
+                !TieneConflictoConAlguno(listaPlanes, indiceAvion, candDirecto, distSep))
             {
-                double offsetCarril = (indiceAvion % 4) * 0.22;
-                double[] factoresHolgura = new double[] { 1.20 + offsetCarril, 1.55 + offsetCarril, 1.95 + offsetCarril };
-                int[] lados = new int[] { 1, -1 }; // +1: flanco babor, -1: flanco estribor
-
-                for (int l = 0; l < lados.Length; l++)
+                if (avion.EstaEnDesvio())
                 {
-                    for (int h = 0; h < factoresHolgura.Length; h++)
-                    {
-                        List<Position> ruta = ConstruirRutaEvasivaMultiTramo(
-                            avion.GetCurrentPosition(), avion.GetDestino(),
-                            obstaculoPrincipal, fenomenos, distSeg, ciclo,
-                            lados[l], factoresHolgura[h], anchoMapa, altoMapa);
+                    avion.LimpiarDesvioYRetornarRutaDirecta("Ruta directa libre de alcance");
+                    listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, indiceAvion, distSep);
+                    return true;
+                }
+                return false;
+            }
 
-                        if (ruta != null && ruta.Count > 0)
-                        {
-                            rutasCandidatas.Add(ruta);
-                        }
+            if (avion.EstaEnDesvio() &&
+                !TrayectoriaEntraEnFenomenos(avion, fenomenosAEvaluar, duracionCiclo, 10.0) &&
+                !TieneConflictoConAlguno(listaPlanes, indiceAvion, avion, distSep))
+            {
+                if (FilaTieneConflictos(matrizConflictos, indiceAvion))
+                {
+                    return ResolverConflictosDeAvion(listaPlanes, indiceAvion, matrizConflictos, distSep, anchoMapa, altoMapa, eventosCiclo);
+                }
+                return false;
+            }
+
+            fenomenosAEvaluar.Sort((a, b) => origen.Distancia(a.GetPosicion()).CompareTo(origen.Distancia(b.GetPosicion())));
+
+            List<WaypointTactico> wpsPuntoMedio = new List<WaypointTactico>();
+            List<WaypointTactico> wpsBordeExterior = new List<WaypointTactico>();
+            List<string> nuevosTrackeados = new List<string>();
+            bool contieneSoloNiebla = true;
+
+            Position cursorMedio = origen;
+            Position cursorBorde = origen;
+
+            for (int f = 0; f < fenomenosAEvaluar.Count; f++)
+            {
+                FenomenoMeteo fen = fenomenosAEvaluar[f];
+                if (!envolventes.ContainsKey(fen.GetId())) continue;
+                List<FenomenoMeteo.CirculoEnvolvente> env = envolventes[fen.GetId()];
+
+                bool estabaTrackeado = avion.GetFenomenosTrackeados().Contains(fen.GetId());
+                if (!SegmentoCortaEnvolventeEnHorizonte(avion, cursorMedio, destino, env) && !estabaTrackeado)
+                {
+                    continue;
+                }
+
+                if (!fen.EsEvitableOpcional())
+                {
+                    contieneSoloNiebla = false;
+                }
+
+                Position wpMedio = ProponerWaypointSubarea(cursorMedio, destino, fen, env, false, anchoMapa, altoMapa);
+                Position wpBorde = ProponerWaypointSubarea(cursorBorde, destino, fen, env, true, anchoMapa, altoMapa);
+
+                if (wpMedio != null)
+                {
+                    wpsPuntoMedio.Add(new WaypointTactico(wpMedio.GetX(), wpMedio.GetY(), avion.GetVelocidadNominal()));
+                    cursorMedio = wpMedio;
+                }
+                if (wpBorde != null)
+                {
+                    wpsBordeExterior.Add(new WaypointTactico(wpBorde.GetX(), wpBorde.GetY(), avion.GetVelocidadNominal()));
+                    cursorBorde = wpBorde;
+                }
+                nuevosTrackeados.Add(fen.GetId());
+            }
+
+            if (wpsPuntoMedio.Count == 0 && wpsBordeExterior.Count == 0)
+            {
+                return false;
+            }
+
+            List<WaypointTactico> waypointsElegidos = ElegirMejorPropuestaWaypoints(
+                listaPlanes, indiceAvion, avion, wpsPuntoMedio, wpsBordeExterior,
+                fenomenosAEvaluar, duracionCiclo, distSep);
+
+            if (EsMismaRutaActual(avion, waypointsElegidos))
+            {
+                avion.SetFenomenosTrackeados(nuevosTrackeados);
+                if (FilaTieneConflictos(matrizConflictos, indiceAvion))
+                {
+                    return ResolverConflictosDeAvion(listaPlanes, indiceAvion, matrizConflictos, distSep, anchoMapa, altoMapa, eventosCiclo);
+                }
+                return false;
+            }
+
+            avion.AsignarRutaDesvio(waypointsElegidos, avion.GetVelocidadNominal(), "Evasión envolvente meteorológica (K=4)");
+            avion.SetFenomenosTrackeados(nuevosTrackeados);
+
+            if (contieneSoloNiebla)
+            {
+                double distDirecta = origen.Distancia(destino);
+                double distDesvio = CalcularLongitudPolilinea(avion);
+                if (distDirecta > 1e-3 && (distDesvio - distDirecta) / distDirecta > 0.12)
+                {
+                    avion.LimpiarDesvioYRetornarRutaDirecta("Niebla atravesada para evitar retraso excesivo");
+                    listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, indiceAvion, distSep);
+                    return false;
+                }
+            }
+
+            listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, indiceAvion, distSep);
+
+            if (FilaTieneConflictos(matrizConflictos, indiceAvion))
+            {
+                bool resuelto = ResolverConflictosDeAvion(listaPlanes, indiceAvion, matrizConflictos, distSep, anchoMapa, altoMapa, eventosCiclo);
+                if (!resuelto && contieneSoloNiebla)
+                {
+                    avion.LimpiarDesvioYRetornarRutaDirecta("Niebla atravesada para evitar conflicto aéreo");
+                    listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, indiceAvion, distSep);
+                    return false;
+                }
+            }
+
+            this.totalReplanificaciones++;
+            string msg = avion.GetId() + " replanificado por envolvente meteo (" + string.Join(",", nuevosTrackeados.ToArray()) + ")";
+            eventosCiclo.Add(msg);
+            this.bitacoraDecisiones.Add(msg);
+            return true;
+        }
+
+        // Comprueba dinámicamente si la trayectoria de 'candidato' llega a coincidir con alguno de los fenómenos,
+        // añadiendo holgura por posible giro aleatorio del fenómeno (especialmente en tornados)
+        private bool TrayectoriaEntraEnFenomenos(FlightPlan candidato, List<FenomenoMeteo> fenomenos, double duracionCiclo, double margenBase)
+        {
+            double tTotal = candidato.TiempoRestante();
+            if (tTotal <= 1e-6) return false;
+
+            double paso = 0.25;
+            for (double t = 0.0; t <= tTotal; t += paso)
+            {
+                Position posAvion = candidato.PosicionEnTiempo(t);
+                for (int i = 0; i < fenomenos.Count; i++)
+                {
+                    FenomenoMeteo f = fenomenos[i];
+                    if (f.EstaFinalizado() || !f.EsZonaProhibida()) continue;
+
+                    double radioFuturo = (t == 0.0) ? f.GetRadioActual() : f.RadioFuturo(t, duracionCiclo);
+                    if (radioFuturo <= 0.0) continue;
+
+                    double rapidez = Math.Sqrt(f.GetVx() * f.GetVx() + f.GetVy() * f.GetVy());
+                    double amplitudGiro = (f.GetTipo() == "TORNADO") ? 0.35 : 0.14;
+                    double holguraGiro = Math.Min(25.0, rapidez * Math.Min(t, duracionCiclo * 3.0) * Math.Sin(amplitudGiro));
+
+                    Position centroFuturo = f.PosicionFutura(t);
+                    if (posAvion.Distancia(centroFuturo) < (radioFuturo + margenBase + holguraGiro))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        // Parte el área de la envolvente por la recta Avión->Destino, elige el lado de menor área y devuelve:
+        // - usarBordeExterior == false: el punto medio de la perpendicular (0.5 * E_s)
+        // - usarBordeExterior == true: el punto en el borde exterior del área que más lo aleja del centro del fenómeno (E_s + margen)
+        private Position ProponerWaypointSubarea(
+            Position origen, Position destino, FenomenoMeteo fen,
+            List<FenomenoMeteo.CirculoEnvolvente> env, bool usarBordeExterior, double anchoMapa, double altoMapa)
+        {
+            double dx = destino.GetX() - origen.GetX();
+            double dy = destino.GetY() - origen.GetY();
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-3) return null;
+
+            double ux = dx / len;
+            double uy = dy / len;
+            double nx = -uy; // Lado +1
+            double ny = ux;
+
+            double areaPositiva = 0.0;
+            double areaNegativa = 0.0;
+            double maxExtPositiva = 0.0;
+            double maxExtNegativa = 0.0;
+            double proyAlongPos = len * 0.5;
+            double proyAlongNeg = len * 0.5;
+
+            for (int k = 0; k < env.Count; k++)
+            {
+                double relX = env[k].X - origen.GetX();
+                double relY = env[k].Y - origen.GetY();
+
+                double along = relX * ux + relY * uy;
+                double perp = relX * nx + relY * ny;
+
+                double extPos = perp + env[k].Radio;
+                if (extPos > 0.0)
+                {
+                    areaPositiva += extPos * extPos;
+                    if (extPos > maxExtPositiva)
+                    {
+                        maxExtPositiva = extPos;
+                        proyAlongPos = Math.Max(25.0, Math.Min(len - 25.0, along));
+                    }
+                }
+
+                double extNeg = -perp + env[k].Radio;
+                if (extNeg > 0.0)
+                {
+                    areaNegativa += extNeg * extNeg;
+                    if (extNeg > maxExtNegativa)
+                    {
+                        maxExtNegativa = extNeg;
+                        proyAlongNeg = Math.Max(25.0, Math.Min(len - 25.0, along));
                     }
                 }
             }
 
-            // Perfiles de velocidad por tramo: [factorTramoDesvio, factorTramoFinal]
-            double[,] perfilesVelocidad = new double[,]
+            int ladoElegido = (areaPositiva <= areaNegativa) ? 1 : -1;
+            double maxExtElegida = (ladoElegido == 1) ? maxExtPositiva : maxExtNegativa;
+            double alongElegido = (ladoElegido == 1) ? proyAlongPos : proyAlongNeg;
+
+            double desplazamientoPerp = usarBordeExterior
+                ? (maxExtElegida + 10.0)
+                : (0.5 * maxExtElegida);
+
+            double baseX = origen.GetX() + ux * alongElegido;
+            double baseY = origen.GetY() + uy * alongElegido;
+
+            double wpX = Math.Max(40.0, Math.Min(anchoMapa - 40.0, baseX + nx * ladoElegido * desplazamientoPerp));
+            double wpY = Math.Max(40.0, Math.Min(altoMapa - 40.0, baseY + ny * ladoElegido * desplazamientoPerp));
+            Position wp = new Position(wpX, wpY);
+
+            double margenFisico = 6.0;
+            for (int paso = 0; paso < 8; paso++)
             {
-                { 1.00, 1.00 },
-                { 1.20, 1.00 },
-                { 0.80, 1.10 },
-                { 1.35, 0.90 },
-                { 0.65, 1.15 },
-                { 1.50, 1.00 },
-                { 0.50, 1.20 }
-            };
-
-            double mejorCoste = double.MaxValue;
-            List<WaypointTactico> mejoresWaypoints = null;
-            double mejorVelFinal = velBase;
-            bool encontroSolucionLimpia = false;
-
-            FlightPlan respaldo = avion.ClonarCompleto();
-
-            for (int r = 0; r < rutasCandidatas.Count; r++)
-            {
-                List<Position> puntosRuta = rutasCandidatas[r];
-
-                for (int p = 0; p < perfilesVelocidad.GetLength(0); p++)
+                if (!fen.SegmentoIntersecta(origen, wp, margenFisico) && !fen.SegmentoIntersecta(wp, destino, margenFisico))
                 {
-                    double velTramo1 = Math.Max(75.0, Math.Min(650.0, velBase * perfilesVelocidad[p, 0]));
-                    double velFinal = Math.Max(75.0, Math.Min(650.0, velBase * perfilesVelocidad[p, 1]));
-
-                    List<WaypointTactico> wpsPrueba = new List<WaypointTactico>();
-                    for (int w = 0; w < puntosRuta.Count; w++)
-                    {
-                        // Si hay 2 waypoints, el segundo tramo puede ajustar suavemente hacia la velocidad final
-                        double vTramo = (w == 0) ? velTramo1 : (velTramo1 + velFinal) * 0.5;
-                        wpsPrueba.Add(new WaypointTactico(puntosRuta[w].GetX(), puntosRuta[w].GetY(), vTramo));
-                    }
-
-                    // Aplicamos tentativamente la maniobra sobre un clon para evaluar acoplamiento con meteo y tráfico
-                    FlightPlan candidato = respaldo.ClonarCompleto();
-                    candidato.AsignarRutaDesvio(wpsPrueba, velFinal, motivo);
-
-                    int intrusionesMeteo = ContarIntrusionesMeteoPolilinea(candidato, fenomenos, distSeg, ciclo);
-                    int conflictosAereos = ContarConflictosAereosCandidato(listaPlanes, indiceAvion, candidato, distSeg);
-
-                    double distTotal = CalcularLongitudPolilinea(candidato);
-                    double distDirecta = candidato.GetCurrentPosition().Distancia(candidato.GetDestino());
-                    double extraDist = Math.Max(0.0, distTotal - distDirecta);
-                    double retrasoEstimado = Math.Max(0.0, candidato.TiempoRestante() - (distDirecta * 60.0 / velBase));
-
-                    double coste = extraDist + 1.5 * retrasoEstimado + 5000.0 * conflictosAereos + 20000.0 * intrusionesMeteo;
-
-                    if (coste < mejorCoste)
-                    {
-                        mejorCoste = coste;
-                        mejoresWaypoints = wpsPrueba;
-                        mejorVelFinal = velFinal;
-                        encontroSolucionLimpia = (intrusionesMeteo == 0 && conflictosAereos == 0);
-                    }
+                    break;
                 }
+                desplazamientoPerp += 12.0;
+                wpX = Math.Max(40.0, Math.Min(anchoMapa - 40.0, baseX + nx * ladoElegido * desplazamientoPerp));
+                wpY = Math.Max(40.0, Math.Min(altoMapa - 40.0, baseY + ny * ladoElegido * desplazamientoPerp));
+                wp = new Position(wpX, wpY);
             }
 
-            if (mejoresWaypoints != null)
+            return wp;
+        }
+
+        private bool ResolverConflictosDeAvion(
+            FlightPlanList listaPlanes, int indiceAvion, bool[,] matrizConflictos,
+            double distSep, double anchoMapa, double altoMapa, List<string> eventosCiclo)
+        {
+            if (listaPlanes.ResolverConflicto(distSep))
             {
-                int conflictosAntes = ContarConflictosAereosCandidato(listaPlanes, indiceAvion, respaldo, distSeg);
-                avion.AsignarRutaDesvio(mejoresWaypoints, mejorVelFinal, motivo);
-                int conflictosDespues = ContarConflictosAereosCandidato(listaPlanes, indiceAvion, avion, distSeg);
-
-                if (conflictosAntes > conflictosDespues)
+                int nTotal = listaPlanes.GetIndex();
+                for (int r = 0; r < nTotal; r++)
                 {
-                    this.conflictosEvitadosEnDesvio += (conflictosAntes - conflictosDespues);
-                }
-
-                // Si tras desviar aún persiste un cruce puntual con otra aeronave, invocamos el resolvedor de grafos como segunda etapa acoplada
-                if (!encontroSolucionLimpia && listaPlanes.CompruebaConflicto(distSeg))
-                {
-                    listaPlanes.ResolverConflicto(distSeg);
+                    listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, r, distSep);
                 }
                 return true;
             }
 
-            return false;
-        }
-
-        // Construye una ruta de 1 o 2 waypoints rodeando el fenómeno principal y encadenando un segundo waypoint si el retorno cruza otro fenómeno (parámetros: origen, destino, primario, fenomenos, distSeg, ciclo, lado, factorHolgura, anchoMapa, altoMapa; devuelve: List<Position>)
-        private List<Position> ConstruirRutaEvasivaMultiTramo(Position origen, Position destino, FenomenoMeteo primario, List<FenomenoMeteo> fenomenos, double distSeg, double ciclo, int lado, double factorHolgura, double anchoMapa, double altoMapa)
-        {
-            List<Position> waypoints = new List<Position>();
-
-            double dx = destino.GetX() - origen.GetX();
-            double dy = destino.GetY() - origen.GetY();
-            double len = Math.Sqrt(dx * dx + dy * dy);
-            if (len < 1e-3) return waypoints;
-
-            // Vector unitario normal perpendicular al rumbo
-            double nx = (-dy / len) * lado;
-            double ny = (dx / len) * lado;
-
-            // Estimamos dónde estará el fenómeno cuando el avión pase a su altura
-            double distAlCentro = origen.Distancia(primario.GetPosicion());
-            double tEstimado = Math.Min(15.0, distAlCentro / 3.5);
-            Position centroFuturo = primario.PosicionFutura(tEstimado);
-            double radioFuturo = Math.Max(primario.GetRadioActual(), primario.RadioFuturo(tEstimado, ciclo));
-            double margen = (radioFuturo + distSeg * 0.5) * factorHolgura;
-
-            double wp1X = Math.Max(40.0, Math.Min(anchoMapa - 40.0, centroFuturo.GetX() + nx * margen));
-            double wp1Y = Math.Max(40.0, Math.Min(altoMapa - 40.0, centroFuturo.GetY() + ny * margen));
-            Position wp1 = new Position(wp1X, wp1Y);
-            waypoints.Add(wp1);
-
-            // Comprobamos si el tramo de retorno (wp1 -> destino) intercepta un segundo fenómeno meteorológico
-            FenomenoMeteo secundario = BuscarPrimerFenomenoEnRuta(wp1, destino, fenomenos, distSeg, ciclo);
-            if (secundario != null && secundario.GetId() != primario.GetId())
+            int n = listaPlanes.GetIndex();
+            for (int r = 0; r < n; r++)
             {
-                double dx2 = destino.GetX() - wp1.GetX();
-                double dy2 = destino.GetY() - wp1.GetY();
-                double len2 = Math.Sqrt(dx2 * dx2 + dy2 * dy2);
-                if (len2 > 1e-3)
+                listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, r, distSep);
+            }
+
+            bool algunCambio = false;
+            for (int j = 0; j < n; j++)
+            {
+                if (j == indiceAvion || !matrizConflictos[indiceAvion, j]) continue;
+
+                FlightPlan avI = listaPlanes.GetFlightPlan(indiceAvion);
+                FlightPlan avJ = listaPlanes.GetFlightPlan(j);
+                if (avI.EnDestino() || avJ.EnDestino()) continue;
+
+                Position puntoColision = avI.CalcularPuntoColisionCon(avJ);
+                double radioPaso = (distSep * 0.5) + 8.0;
+
+                avI.AplicarVirajeDerechaFrontal(puntoColision, radioPaso, anchoMapa, altoMapa);
+                avJ.AplicarVirajeDerechaFrontal(puntoColision, radioPaso, anchoMapa, altoMapa);
+
+                listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, indiceAvion, distSep);
+                listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, j, distSep);
+
+                string msg = "Viraje simétrico a la derecha aplicado a " + avI.GetId() + " y " + avJ.GetId() + " por conflicto frontal.";
+                eventosCiclo.Add(msg);
+                this.bitacoraDecisiones.Add(msg);
+                this.conflictosEvitadosEnDesvio++;
+                algunCambio = true;
+            }
+
+            if (algunCambio)
+            {
+                listaPlanes.ResolverConflicto(distSep);
+                for (int r = 0; r < n; r++)
                 {
-                    double nx2 = (-dy2 / len2) * lado;
-                    double ny2 = (dx2 / len2) * lado;
-                    double margen2 = (secundario.GetRadioActual() + distSeg * 0.5) * factorHolgura;
-                    double wp2X = Math.Max(40.0, Math.Min(anchoMapa - 40.0, secundario.GetPosicion().GetX() + nx2 * margen2));
-                    double wp2Y = Math.Max(40.0, Math.Min(altoMapa - 40.0, secundario.GetPosicion().GetY() + ny2 * margen2));
-                    waypoints.Add(new Position(wp2X, wp2Y));
+                    listaPlanes.ActualizarFilaColumnaMatriz(matrizConflictos, r, distSep);
                 }
             }
 
-            return waypoints;
+            return algunCambio;
         }
 
-        // Busca el primer fenómeno meteorológico que intercepta el segmento [p1, p2] considerando su proyección futura (parámetros: p1, p2, fenomenos, distSeg, ciclo; devuelve: FenomenoMeteo)
-        private FenomenoMeteo BuscarPrimerFenomenoEnRuta(Position p1, Position p2, List<FenomenoMeteo> fenomenos, double distSeg, double ciclo)
+        private void ResolverTodosConflictosAereos(
+            FlightPlanList listaPlanes, double distSep, double anchoMapa, double altoMapa, List<string> eventosCiclo)
         {
-            double margenSeg = distSeg * 0.45;
+            if (!listaPlanes.CompruebaConflicto(distSep)) return;
+
+            if (listaPlanes.ResolverConflicto(distSep))
+            {
+                string msg = "Conflictos resueltos ajustando únicamente velocidades.";
+                eventosCiclo.Add(msg);
+                this.bitacoraDecisiones.Add(msg);
+                return;
+            }
+
+            bool[,] matriz = listaPlanes.ConstruirMatrizConflictos(distSep);
+            int n = listaPlanes.GetIndex();
+            for (int i = 0; i < n; i++)
+            {
+                if (FilaTieneConflictos(matriz, i))
+                {
+                    ResolverConflictosDeAvion(listaPlanes, i, matriz, distSep, anchoMapa, altoMapa, eventosCiclo);
+                }
+            }
+        }
+
+        private List<FenomenoMeteo> ObtenerFenomenosQueInvadenTrayectoria(
+            FlightPlan avion, Position p1, Position p2, List<FenomenoMeteo> fenomenos,
+            Dictionary<string, List<FenomenoMeteo.CirculoEnvolvente>> envolventes)
+        {
+            List<FenomenoMeteo> invasores = new List<FenomenoMeteo>();
             for (int i = 0; i < fenomenos.Count; i++)
             {
                 FenomenoMeteo f = fenomenos[i];
-                if (f.EstaFinalizado()) continue;
+                if (f.EstaFinalizado() || !envolventes.ContainsKey(f.GetId())) continue;
 
-                if (f.SegmentoIntersecta(p1, p2, margenSeg))
+                if (SegmentoCortaEnvolventeEnHorizonte(avion, p1, p2, envolventes[f.GetId()]))
                 {
-                    return f;
-                }
-
-                // Evaluamos también su posición futura a corto plazo (3 ciclos)
-                FenomenoMeteo proyeccion = new FenomenoMeteo(f.GetId(), f.GetTipo(),
-                    f.PosicionFutura(ciclo * 2.5).GetX(), f.PosicionFutura(ciclo * 2.5).GetY(),
-                    f.GetVx(), f.GetVy(), f.GetRadioMaximo(), f.GetDuracionTotal());
-                proyeccion.RestaurarEstado(f.GetCicloActual(), f.RadioFuturo(ciclo * 2.5, ciclo), f.GetIntensidad(), f.GetFase());
-
-                if (proyeccion.SegmentoIntersecta(p1, p2, margenSeg))
-                {
-                    return f;
+                    invasores.Add(f);
                 }
             }
-            return null;
+            return invasores;
         }
 
-        // Cuenta cuántos tramos de la polilínea del vuelo interceptan fenómenos meteorológicos activos o proyectados (parámetros: avion, fenomenos, distSeg, ciclo; devuelve: int)
-        private int ContarIntrusionesMeteoPolilinea(FlightPlan avion, List<FenomenoMeteo> fenomenos, double distSeg, double ciclo)
+        private bool SegmentoCortaEnvolventeEnHorizonte(
+            FlightPlan avion, Position p1, Position p2, List<FenomenoMeteo.CirculoEnvolvente> envolvente)
         {
-            List<Position> puntos = avion.ObtenerPolilineaFutura();
-            Position actual = avion.GetCurrentPosition();
-            int intrusiones = 0;
+            double dx = p2.GetX() - p1.GetX();
+            double dy = p2.GetY() - p1.GetY();
+            double lenCuad = dx * dx + dy * dy;
+            double len = Math.Sqrt(lenCuad);
+            double velUnidadesMin = Math.Max(1.0, avion.GetVelocidadNominal() / 60.0);
 
-            for (int i = 0; i < puntos.Count; i++)
+            for (int k = 0; k < envolvente.Count; k++)
             {
-                if (BuscarPrimerFenomenoEnRuta(actual, puntos[i], fenomenos, distSeg, ciclo) != null)
+                double cx = envolvente[k].X;
+                double cy = envolvente[k].Y;
+                double r = envolvente[k].Radio;
+
+                double t = 0.0;
+                if (lenCuad > 1e-9)
                 {
-                    intrusiones++;
+                    t = ((cx - p1.GetX()) * dx + (cy - p1.GetY()) * dy) / lenCuad;
+                    t = Math.Max(0.0, Math.Min(1.0, t));
                 }
-                actual = puntos[i];
+
+                double px = p1.GetX() + t * dx;
+                double py = p1.GetY() + t * dy;
+                double dist = Math.Sqrt((cx - px) * (cx - px) + (cy - py) * (cy - py));
+
+                if (dist < r)
+                {
+                    double distRecorridaHastaCruce = Math.Max(0.0, t * len - r);
+                    double tiempoLlegadaAvion = distRecorridaHastaCruce / velUnidadesMin;
+
+                    if (tiempoLlegadaAvion <= 22.0)
+                    {
+                        return true;
+                    }
+                }
             }
-            return intrusiones;
+            return false;
         }
 
-        // Comprueba si la polilínea actual del vuelo atraviesa algún fenómeno meteorológico (parámetros: avion, fenomenos, distSeg, ciclo; devuelve: bool)
-        private bool PolilineaActualInterceptaMeteo(FlightPlan avion, List<FenomenoMeteo> fenomenos, double distSeg, double ciclo)
+        private List<FenomenoMeteo> CombinarConTrackeados(FlightPlan avion, List<FenomenoMeteo> invasoresRecta, List<FenomenoMeteo> todosFenomenos)
         {
-            return ContarIntrusionesMeteoPolilinea(avion, fenomenos, distSeg, ciclo) > 0;
+            List<FenomenoMeteo> resultado = new List<FenomenoMeteo>(invasoresRecta);
+            List<string> trackeados = avion.GetFenomenosTrackeados();
+
+            for (int t = 0; t < trackeados.Count; t++)
+            {
+                string idTrack = trackeados[t];
+                bool yaIncluido = false;
+                for (int r = 0; r < resultado.Count; r++)
+                {
+                    if (resultado[r].GetId() == idTrack)
+                    {
+                        yaIncluido = true;
+                        break;
+                    }
+                }
+                if (yaIncluido) continue;
+
+                for (int f = 0; f < todosFenomenos.Count; f++)
+                {
+                    if (todosFenomenos[f].GetId() == idTrack && !todosFenomenos[f].EstaFinalizado())
+                    {
+                        resultado.Add(todosFenomenos[f]);
+                        break;
+                    }
+                }
+            }
+            return resultado;
         }
 
-        // Comprueba si la línea recta desde la posición actual hasta el destino está libre de fenómenos meteorológicos (parámetros: avion, fenomenos, distSeg, ciclo; devuelve: bool)
-        private bool RutaDirectaInterceptaMeteo(FlightPlan avion, List<FenomenoMeteo> fenomenos, double distSeg, double ciclo)
+        private bool EsMismaRutaActual(FlightPlan avion, List<WaypointTactico> nuevosWps)
         {
-            return BuscarPrimerFenomenoEnRuta(avion.GetCurrentPosition(), avion.GetDestino(), fenomenos, distSeg, ciclo) != null;
+            List<Position> actual = avion.ObtenerPolilineaFutura();
+            if (actual.Count - 1 != nuevosWps.Count) return false;
+
+            for (int i = 0; i < nuevosWps.Count; i++)
+            {
+                if (actual[i].Distancia(nuevosWps[i].GetPunto()) > 6.0)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
-        // Comprueba si retornar a rumbo directo sin waypoints provocaría conflicto futuro con algún otro avión (parámetros: listaPlanes, indiceAvion, distSeg; devuelve: bool)
-        private bool RutaDirectaGeneraConflictoAereo(FlightPlanList listaPlanes, int indiceAvion, double distSeg)
+        private bool TieneConflictoConAlguno(FlightPlanList listaPlanes, int indiceExcluido, FlightPlan candidato, double distSeg)
         {
-            FlightPlan clonDirecto = listaPlanes.GetFlightPlan(indiceAvion).ClonarCompleto();
-            clonDirecto.LimpiarDesvioYRetornarRutaDirecta("Test retorno");
-            return ContarConflictosAereosCandidato(listaPlanes, indiceAvion, clonDirecto, distSeg) > 0;
-        }
-
-        // Cuenta con cuántos otros vuelos activos entra en conflicto futuro un vuelo candidato (parámetros: listaPlanes, indiceExcluido, candidato, distSeg; devuelve: int)
-        private int ContarConflictosAereosCandidato(FlightPlanList listaPlanes, int indiceExcluido, FlightPlan candidato, double distSeg)
-        {
-            int conflictos = 0;
             for (int j = 0; j < listaPlanes.GetIndex(); j++)
             {
                 if (j == indiceExcluido) continue;
                 FlightPlan otro = listaPlanes.GetFlightPlan(j);
                 if (!otro.EnDestino() && candidato.HayConflictoFuturo(otro, distSeg))
                 {
-                    conflictos++;
+                    return true;
                 }
             }
-            return conflictos;
+            return false;
         }
 
-        // Comprueba si el avión en 'indiceAvion' tiene conflicto futuro con algún otro vuelo (parámetros: listaPlanes, indiceAvion, distSeg; devuelve: bool)
-        private bool TieneConflictoAereoConAlguno(FlightPlanList listaPlanes, int indiceAvion, double distSeg)
+        private bool FilaTieneConflictos(bool[,] matriz, int fila)
         {
-            return ContarConflictosAereosCandidato(listaPlanes, indiceAvion, listaPlanes.GetFlightPlan(indiceAvion), distSeg) > 0;
+            int n = matriz.GetLength(0);
+            for (int j = 0; j < n; j++)
+            {
+                if (matriz[fila, j]) return true;
+            }
+            return false;
         }
 
-        // Calcula la longitud total acumulada de todos los segmentos de la polilínea futura del vuelo (parámetros: avion; devuelve: double)
+        private bool MatrizTieneConflictos(bool[,] matriz)
+        {
+            int n = matriz.GetLength(0);
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 1; j < n; j++)
+                {
+                    if (matriz[i, j]) return true;
+                }
+            }
+            return false;
+        }
+
         private double CalcularLongitudPolilinea(FlightPlan avion)
         {
             List<Position> puntos = avion.ObtenerPolilineaFutura();
@@ -396,57 +676,6 @@ namespace FlightLib
                 cursor = puntos[i];
             }
             return total;
-        }
-
-        // Ordena los índices de vuelos de menor a mayor distancia al fenómeno meteorológico más cercano (parámetros: listaPlanes, fenomenos; devuelve: List<int>)
-        private List<int> ObtenerOrdenPrioridadAviones(FlightPlanList listaPlanes, List<FenomenoMeteo> fenomenos)
-        {
-            int n = listaPlanes.GetIndex();
-            List<int> indices = new List<int>();
-            double[] urgencias = new double[n];
-
-            for (int i = 0; i < n; i++)
-            {
-                indices.Add(i);
-                FlightPlan av = listaPlanes.GetFlightPlan(i);
-                double minD = double.MaxValue;
-                for (int f = 0; f < fenomenos.Count; f++)
-                {
-                    double d = av.GetCurrentPosition().Distancia(fenomenos[f].GetPosicion());
-                    if (d < minD) minD = d;
-                }
-                urgencias[i] = minD;
-            }
-
-            // Ordenación simple por selección (sin lambdas ni LINQ)
-            for (int i = 0; i < indices.Count - 1; i++)
-            {
-                int minIdx = i;
-                for (int j = i + 1; j < indices.Count; j++)
-                {
-                    if (urgencias[indices[j]] < urgencias[indices[minIdx]])
-                    {
-                        minIdx = j;
-                    }
-                }
-                int temp = indices[i];
-                indices[i] = indices[minIdx];
-                indices[minIdx] = temp;
-            }
-
-            return indices;
-        }
-
-        // Extrae la lista de waypoints intermedios activos de un vuelo
-        private List<WaypointTactico> ObtenerWaypointsDesdePolilinea(FlightPlan avion)
-        {
-            List<WaypointTactico> lista = new List<WaypointTactico>();
-            List<Position> puntos = avion.ObtenerPolilineaFutura();
-            for (int i = 0; i < puntos.Count - 1; i++)
-            {
-                lista.Add(new WaypointTactico(puntos[i].GetX(), puntos[i].GetY(), avion.GetVelocidad()));
-            }
-            return lista;
         }
     }
 }

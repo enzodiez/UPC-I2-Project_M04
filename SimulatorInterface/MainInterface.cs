@@ -222,7 +222,6 @@ namespace SimulatorInterface
                 Point screenPos = WorldToScreen(plan.GetCurrentPosition().GetX(), plan.GetCurrentPosition().GetY());
                 aircraftsPics[i].Location = new Point(screenPos.X - 10, screenPos.Y - 10);
 
-                // Orientamos el icono hacia el primer waypoint activo si está desviado, o hacia el destino final
                 List<Position> polilinea = plan.ObtenerPolilineaFutura();
                 Position siguienteObjetivo = (polilinea.Count > 0) ? polilinea[0] : plan.GetDestino();
                 double dx = siguienteObjetivo.GetX() - plan.GetCurrentPosition().GetX();
@@ -238,7 +237,7 @@ namespace SimulatorInterface
                     }
                 }
             }
-            panel1.Invalidate();
+            panel1.Refresh();
             AlarmaConflictos();
             AlarmaMeteorologica();
             undoBtn.Enabled = listaPlanes.PuedeDeshacer();
@@ -429,6 +428,11 @@ namespace SimulatorInterface
             }
             else if (automoverBtn.Text == "Automatic simulation")
             {
+                if (chkAutoTactico.Checked && listaPlanes.CompruebaConflicto(securityDistance * 1.08))
+                {
+                    listaPlanes.ResolverConflicto(securityDistance * 1.08);
+                    ActualizarPosicionAviones();
+                }
                 relojAuto.Start();
                 automoverBtn.Text = "Stop";
             }
@@ -515,7 +519,15 @@ namespace SimulatorInterface
             if (mensaje != "" && mensaje != ultimoAvisoConflicto)
             {
                 ultimoAvisoConflicto = mensaje;
+                bool estabaAutomatico = relojAuto.Enabled;
+                relojAuto.Stop();
+
                 MessageBox.Show(mensaje, "Alarm", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+                if (estabaAutomatico && listaPlanes.HayVuelosEnCurso())
+                {
+                    relojAuto.Start();
+                }
             }
             else if (mensaje == "")
             {

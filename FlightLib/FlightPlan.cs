@@ -6,16 +6,15 @@ namespace FlightLib
 {
     public class FlightPlan
     {
-        string id; // identificador
-        string company; // compañia
-        Position initialPosition; // posicion inicial
-        Position currentPosition; // posicion actual
-        Position finalPosition; // posicion final
-        bool flightCompleted; // indica si el vuelo ha llegado a su destino
+        string id;
+        string company;
+        Position initialPosition;
+        Position currentPosition;
+        Position finalPosition;
+        bool flightCompleted;
         double velocidad;
         double velocidadNominal;
 
-        // Nuevos atributos para gestión de desvíos meteorológicos y métricas de misión
         Queue<WaypointTactico> waypointsActivos;
         List<Position> historialRecorrido;
         double velocidadTramoFinal;
@@ -23,8 +22,8 @@ namespace FlightLib
         double tiempoRealVolado;
         int numeroDesvios;
         List<string> historialEventosVuelo;
+        List<string> fenomenosTrackeados;
 
-        // Constructor
         public FlightPlan(string id, string company, double cpx, double cpy, double fpx, double fpy, double velocidad)
         {
             this.id = id;
@@ -44,6 +43,7 @@ namespace FlightLib
             this.tiempoRealVolado = 0.0;
             this.numeroDesvios = 0;
             this.historialEventosVuelo = new List<string>();
+            this.fenomenosTrackeados = new List<string>();
         }
 
         // Getters originales
@@ -64,8 +64,23 @@ namespace FlightLib
         public double GetTiempoRealVolado() { return this.tiempoRealVolado; }
         public List<string> GetHistorialEventosVuelo() { return this.historialEventosVuelo; }
         public List<Position> GetHistorialRecorrido() { return this.historialRecorrido; }
+        public List<string> GetFenomenosTrackeados() { return this.fenomenosTrackeados; }
 
-        // Devuelve los kilómetros extra recorridos respecto a la ruta ortodrómica/recta original
+        public void SetFenomenosTrackeados(List<string> ids)
+        {
+            this.fenomenosTrackeados.Clear();
+            if (ids != null)
+            {
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (!this.fenomenosTrackeados.Contains(ids[i]))
+                    {
+                        this.fenomenosTrackeados.Add(ids[i]);
+                    }
+                }
+            }
+        }
+
         public double GetDistanciaExtraDesvio()
         {
             double directa = this.initialPosition.Distancia(this.finalPosition);
@@ -74,7 +89,6 @@ namespace FlightLib
             return Math.Max(0.0, totalEstimada - directa);
         }
 
-        // Devuelve los minutos de retraso acumulado respecto al tiempo ideal a velocidad nominal
         public double GetRetrasoAcumuladoMinutos()
         {
             double tiempoIdeal = this.initialPosition.Distancia(this.finalPosition) * 60.0 / this.velocidadNominal;
@@ -82,7 +96,6 @@ namespace FlightLib
             return (this.tiempoRealVolado + tiempoRestanteEstimado) - tiempoIdeal;
         }
 
-        // Devuelve una lista ordenada con todos los puntos futuros de la polilínea (waypoints activos + destino final)
         public List<Position> ObtenerPolilineaFutura()
         {
             List<Position> puntos = new List<Position>();
@@ -94,7 +107,6 @@ namespace FlightLib
             return puntos;
         }
 
-        // Setters
         public void SetVelocidad(double velocidad)
         {
             this.velocidad = velocidad;
@@ -109,7 +121,6 @@ namespace FlightLib
             this.flightCompleted = flightCompleted;
         }
 
-        // Escala proporcionalmente la velocidad actual, la de todos los waypoints pendientes y la del tramo final (parámetros: factor; no devuelve nada)
         public void EscalarVelocidadesRuta(double factor)
         {
             if (factor <= 0) return;
@@ -129,7 +140,6 @@ namespace FlightLib
             }
         }
 
-        // Sobrescribe la cola de waypoints con una nueva ruta táctica multi-tramo y aplica la velocidad del primer tramo
         public void AsignarRutaDesvio(List<WaypointTactico> nuevosWaypoints, double velFinal, string motivo)
         {
             this.waypointsActivos.Clear();
@@ -153,9 +163,9 @@ namespace FlightLib
             }
         }
 
-        // Limpia los waypoints activos cuando el corredor directo vuelve a estar despejado y retoma rumbo al destino
         public void LimpiarDesvioYRetornarRutaDirecta(string motivo)
         {
+            this.fenomenosTrackeados.Clear();
             if (this.waypointsActivos.Count > 0)
             {
                 this.waypointsActivos.Clear();
@@ -165,7 +175,6 @@ namespace FlightLib
             }
         }
 
-        // Crea una copia completa del vuelo (incluyendo estado actual, waypoints y métricas) para historial Undo o simulación interna
         public FlightPlan ClonarCompleto()
         {
             FlightPlan copia = new FlightPlan(this.id, this.company,
@@ -199,10 +208,14 @@ namespace FlightLib
                 copia.historialEventosVuelo.Add(this.historialEventosVuelo[i]);
             }
 
+            for (int i = 0; i < this.fenomenosTrackeados.Count; i++)
+            {
+                copia.fenomenosTrackeados.Add(this.fenomenosTrackeados[i]);
+            }
+
             return copia;
         }
 
-        // Crea una copia del vuelo situada en su punto de origen con la velocidad indicada
         public FlightPlan ClonarEnOrigen(double nuevaVelocidad)
         {
             return new FlightPlan(this.id, this.company,
@@ -211,7 +224,6 @@ namespace FlightLib
                 nuevaVelocidad);
         }
 
-        // Calcula los minutos totales que le faltan al vuelo siguiendo todos sus waypoints activos hasta el destino
         public double TiempoRestante()
         {
             if (EnDestino())
@@ -244,7 +256,6 @@ namespace FlightLib
             return tiempoTotal;
         }
 
-        // Devuelve la posición exacta del avión tras 't' minutos recorriendo su polilínea de waypoints y velocidades por tramo (parámetros: t; devuelve: Position)
         public Position PosicionEnTiempo(double t)
         {
             if (EnDestino() || t <= 0)
@@ -295,10 +306,8 @@ namespace FlightLib
             );
         }
 
-        // Calcula la distancia mínima entre este avión y el avión 'b' dentro del intervalo de tiempo [t0, t1]
         private double DistanciaMinimaEnIntervalo(FlightPlan b, double t0, double t1)
         {
-            // Posiciones relativas (vector de A respecto a B) al inicio (t0) y al final (t1) del tramo
             Position a0 = this.PosicionEnTiempo(t0);
             Position b0 = b.PosicionEnTiempo(t0);
             Position a1 = this.PosicionEnTiempo(t1);
@@ -309,17 +318,15 @@ namespace FlightLib
             double dx1 = a1.GetX() - b1.GetX();
             double dy1 = a1.GetY() - b1.GetY();
 
-            // Vector de desplazamiento relativo durante el intervalo
             double ex = dx1 - dx0;
             double ey = dy1 - dy0;
             double longitudCuadrado = ex * ex + ey * ey;
 
-            // Proyección ortogonal para hallar el instante s en [0, 1] de máximo acercamiento
             double s = 0;
             if (longitudCuadrado > 0)
             {
                 s = -(dx0 * ex + dy0 * ey) / longitudCuadrado;
-                s = Math.Max(0, Math.Min(1, s)); // Limitamos s al intervalo [0, 1]
+                s = Math.Max(0, Math.Min(1, s));
             }
 
             double distX = dx0 + s * ex;
@@ -327,7 +334,6 @@ namespace FlightLib
             return Math.Sqrt(distX * distX + distY * distY);
         }
 
-        // Predice si habrá conflicto con el vuelo 'b' evaluando todos los vértices temporales mientras ambos estén en vuelo (parámetros: b, distanciaSeguridad; devuelve: bool)
         public bool HayConflictoFuturo(FlightPlan b, double distanciaSeguridad)
         {
             double tLimite = Math.Min(this.TiempoRestante(), b.TiempoRestante());
@@ -339,7 +345,6 @@ namespace FlightLib
             List<double> instantesCambio = new List<double>();
             instantesCambio.Add(0.0);
 
-            // Añadimos los instantes en que 'this' cambia de waypoint dentro del horizonte común
             double tAcum = 0.0;
             Position cursor = this.currentPosition;
             foreach (WaypointTactico wp in this.waypointsActivos)
@@ -351,7 +356,6 @@ namespace FlightLib
                 cursor = wp.GetPunto();
             }
 
-            // Añadimos los instantes en que 'b' cambia de waypoint dentro del horizonte común
             double tAcumB = 0.0;
             Position cursorB = b.currentPosition;
             foreach (WaypointTactico wp in b.waypointsActivos)
@@ -385,7 +389,98 @@ namespace FlightLib
             return false;
         }
 
-        // Avanza el avión durante 'tiempo' minutos consumiendo waypoints alcanzados y actualizando velocidades por tramo (parámetros: tiempo; no devuelve nada)
+        // Calcula el punto medio de máximo acercamiento (punto de colisión estimado) con otro vuelo
+        public Position CalcularPuntoColisionCon(FlightPlan b)
+        {
+            double tLimite = Math.Min(this.TiempoRestante(), b.TiempoRestante());
+            if (tLimite <= 1e-6)
+            {
+                return new Position(
+                    (this.currentPosition.GetX() + b.currentPosition.GetX()) * 0.5,
+                    (this.currentPosition.GetY() + b.currentPosition.GetY()) * 0.5);
+            }
+
+            double mejorDist = double.MaxValue;
+            Position mejorPunto = new Position(
+                (this.currentPosition.GetX() + b.currentPosition.GetX()) * 0.5,
+                (this.currentPosition.GetY() + b.currentPosition.GetY()) * 0.5);
+
+            List<double> instantes = new List<double>();
+            instantes.Add(0.0);
+            instantes.Add(tLimite);
+
+            double tAcum = 0.0;
+            Position c = this.currentPosition;
+            foreach (WaypointTactico wp in this.waypointsActivos)
+            {
+                double d = c.Distancia(wp.GetPunto());
+                if (wp.GetVelocidadTramo() > 0) tAcum += (d * 60.0) / wp.GetVelocidadTramo();
+                if (tAcum < tLimite) instantes.Add(tAcum);
+                c = wp.GetPunto();
+            }
+            tAcum = 0.0;
+            c = b.currentPosition;
+            foreach (WaypointTactico wp in b.waypointsActivos)
+            {
+                double d = c.Distancia(wp.GetPunto());
+                if (wp.GetVelocidadTramo() > 0) tAcum += (d * 60.0) / wp.GetVelocidadTramo();
+                if (tAcum < tLimite) instantes.Add(tAcum);
+                c = wp.GetPunto();
+            }
+            instantes.Sort();
+
+            for (int i = 0; i < instantes.Count - 1; i++)
+            {
+                double t0 = instantes[i];
+                double t1 = instantes[i + 1];
+                if (t1 - t0 < 1e-6) continue;
+
+                Position a0 = this.PosicionEnTiempo(t0);
+                Position b0 = b.PosicionEnTiempo(t0);
+                Position a1 = this.PosicionEnTiempo(t1);
+                Position b1 = b.PosicionEnTiempo(t1);
+
+                double dx0 = a0.GetX() - b0.GetX();
+                double dy0 = a0.GetY() - b0.GetY();
+                double ex = (a1.GetX() - b1.GetX()) - dx0;
+                double ey = (a1.GetY() - b1.GetY()) - dy0;
+                double lenCuad = ex * ex + ey * ey;
+
+                double s = (lenCuad > 1e-9) ? Math.Max(0.0, Math.Min(1.0, -(dx0 * ex + dy0 * ey) / lenCuad)) : 0.0;
+                double tStar = t0 + s * (t1 - t0);
+                Position pa = this.PosicionEnTiempo(tStar);
+                Position pb = b.PosicionEnTiempo(tStar);
+                double d = pa.Distancia(pb);
+                if (d < mejorDist)
+                {
+                    mejorDist = d;
+                    mejorPunto = new Position((pa.GetX() + pb.GetX()) * 0.5, (pa.GetY() + pb.GetY()) * 0.5);
+                }
+            }
+
+            return mejorPunto;
+        }
+
+        // Aplica un ligero viraje a la derecha respecto al rumbo hacia el destino pasando a 'radioPaso' del punto de colisión
+        public void AplicarVirajeDerechaFrontal(Position puntoColision, double radioPaso, double anchoMapa, double altoMapa)
+        {
+            double dx = this.finalPosition.GetX() - this.currentPosition.GetX();
+            double dy = this.finalPosition.GetY() - this.currentPosition.GetY();
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-3) return;
+
+            // En pantalla (+X derecha, +Y abajo), girar a la derecha respecto al rumbo (dx, dy) es (-dy, dx)
+            double nxDer = -dy / len;
+            double nyDer = dx / len;
+
+            double wpX = Math.Max(40.0, Math.Min(anchoMapa - 40.0, puntoColision.GetX() + nxDer * radioPaso));
+            double wpY = Math.Max(40.0, Math.Min(altoMapa - 40.0, puntoColision.GetY() + nyDer * radioPaso));
+
+            List<WaypointTactico> wps = new List<WaypointTactico>();
+            wps.Add(new WaypointTactico(wpX, wpY, this.velocidad));
+            AsignarRutaDesvio(wps, this.velocidadTramoFinal, "Viraje táctico a la derecha (conflicto frontal)");
+        }
+
         public void Mover(double tiempo)
         {
             if (EnDestino() || tiempo <= 0)
@@ -417,7 +512,6 @@ namespace FlightLib
                         this.waypointsActivos.Dequeue();
                         tiempoPendiente -= tConsumido;
 
-                        // Al completar el último waypoint, recuperamos la velocidad del tramo final
                         if (this.waypointsActivos.Count == 0)
                         {
                             this.velocidad = this.velocidadTramoFinal;
@@ -469,14 +563,11 @@ namespace FlightLib
             }
         }
 
-        // Comprueba si el avión ha llegado exactamente a su destino final
         public bool EnDestino()
         {
-            // Comprobamos la distancia real de coordenadas, no las referencias de objeto
             return currentPosition.Distancia(finalPosition) == 0;
         }
 
-        // Comprueba si la distancia actual entre ambos aviones es menor que la distancia de seguridad
         public bool Conflicto(FlightPlan b, double distanciaSeguridad)
         {
             return currentPosition.Distancia(b.currentPosition) < distanciaSeguridad;
@@ -487,7 +578,6 @@ namespace FlightLib
             return this.currentPosition.Distancia(plan.currentPosition);
         }
 
-        // Reinicia el vuelo a su origen limpiando waypoints de desvío y contadores de misión (sin parámetros; no devuelve nada)
         public void Restart()
         {
             this.currentPosition = new Position(this.initialPosition.GetX(), this.initialPosition.GetY());
@@ -495,6 +585,7 @@ namespace FlightLib
             this.velocidadTramoFinal = this.velocidadNominal;
             this.flightCompleted = false;
             this.waypointsActivos.Clear();
+            this.fenomenosTrackeados.Clear();
             this.distanciaRealRecorrida = 0.0;
             this.tiempoRealVolado = 0.0;
             this.numeroDesvios = 0;
@@ -503,8 +594,7 @@ namespace FlightLib
             this.historialRecorrido.Add(new Position(this.initialPosition.GetX(), this.initialPosition.GetY()));
         }
 
-        // Serializa los waypoints activos en una cadena separada por '|' para guardar simulaciones
-        public string SerializarWaypoints() 
+        public string SerializarWaypoints()
         {
             if (this.waypointsActivos.Count == 0)
             {
@@ -519,7 +609,6 @@ namespace FlightLib
             return string.Join("|", partes.ToArray());
         }
 
-        // Restaura la cola de waypoints y métricas internas desde una simulación cargada
         public void RestaurarDatosTacticos(string cadenaWaypoints, double velNominal, double velTramoFinal, double distRecorrida, double tiempoVolado, int numDesvios)
         {
             this.velocidadNominal = velNominal;
