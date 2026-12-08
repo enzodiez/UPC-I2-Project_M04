@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Windows.Forms;
 using FlightLib;
@@ -15,6 +16,7 @@ namespace SimulatorInterface
         GeneradorInformesMision generador;
         double distanciaSeguridad;
         double duracionCiclo;
+        List<string> historialCambios; // Lista para guardar cambios de velocidad
 
         TextBox txtInformeTexto;
         DataGridView gridVuelos;
@@ -31,7 +33,10 @@ namespace SimulatorInterface
             InicializarComponentes();
             CargarDatosInforme();
         }
-
+        public void SetHistorialCambios(List<string> historial)
+        {
+            this.historialCambios = historial;
+        }
         private void InicializarComponentes()
         {
             this.Text = "Telemetría del Sector, Análisis IA e Informes de Misión";
@@ -100,9 +105,57 @@ namespace SimulatorInterface
             btnActualizar.Dock = DockStyle.Right;
             btnActualizar.Click += (s, e) => CargarDatosInforme();
 
+            Button btnExportarTxt = new Button();
+            btnExportarTxt.Text = "Exportar Cambios Velocidad";
+            btnExportarTxt.Width = 185;
+            btnExportarTxt.Dock = DockStyle.Left;
+            btnExportarTxt.Click += (s, e) =>
+            {
+                try
+                {
+                    SaveFileDialog dlg = new SaveFileDialog
+                    {
+                        Filter = "Archivo de texto (*.txt)|*.txt",
+                        FileName = "historial_cambios_velocidad.txt",
+                        Title = "Guardar historial de cambios de velocidad"
+                    };
+                    if (dlg.ShowDialog() == DialogResult.OK)
+                    {
+
+
+                        StringBuilder sb = new StringBuilder();
+                        sb.AppendLine("Historial de Cambios de Velocidad:");
+                        sb.AppendLine("----------------------------------");
+                        if (this.historialCambios != null && this.historialCambios.Count > 0)
+                        {
+                            foreach (string cambio in this.historialCambios)
+                            {
+                                sb.AppendLine(cambio);
+                            }
+                        }
+                        else
+                        {
+                            sb.AppendLine("No se han registrado cambios de velocidad durante la simulación.");
+                        }
+                        StreamWriter w = new StreamWriter(dlg.FileName);
+                        w.WriteLine(sb.ToString());
+                        w.Close();
+
+                        MessageBox.Show("Informe de cambios de velocidad guardado en 'historial_cambios_velocidad.txt'!");
+
+                    }
+                    dlg.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Error al exportar el historial de cambios de velocidad: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            };
+
             panelInferior.Controls.Add(btnExportCsv);
             panelInferior.Controls.Add(btnExportTxt);
             panelInferior.Controls.Add(btnActualizar);
+            panelInferior.Controls.Add(btnExportarTxt);
 
             this.Controls.Add(tabs);
             this.Controls.Add(panelInferior);

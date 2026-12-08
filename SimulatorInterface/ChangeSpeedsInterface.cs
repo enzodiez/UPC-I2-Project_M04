@@ -18,12 +18,16 @@ namespace SimulatorInterface
         int currentRow = -1;
         bool reiniciar = false;
         Database db;
+        public List<string> historialCambios { get; private set; } //Lista para guardar cambios velocidad
         public ChangeSpeedsInterface(FlightPlanList listaPlanes, double securityDistance)
         {
             InitializeComponent();
             this.listaPlanes = listaPlanes;
             this.securityDistance = securityDistance;
             db = new Database("usuarios.db");
+            db.Open();//Faltaba esto para abrir la base de datos y poder acceder a la información de las aerolíneas
+            db.CreateTable2(); //Crea la tabla de compañías si no existe
+            this.historialCambios = new List<string>();
         }
 
         private void ChangeSpeedsInterface_Load(object sender, EventArgs e)
@@ -85,8 +89,10 @@ namespace SimulatorInterface
                     if (!listaPlanes.HayConflictoConNuevaVelocidad(this.currentRow, nuevaVelocidad, securityDistance))
                     {
                         FlightPlan plan = listaPlanes.GetFlightPlan(this.currentRow);
+                        double velocidadAnterior = plan.GetVelocidad();
                         plan.SetVelocidad(nuevaVelocidad);
                         SpeedsGrid[2, this.currentRow].Value = plan.GetVelocidad();
+                        this.historialCambios.Add($"Flight {plan.GetId()}: Speed changed from {velocidadAnterior} to {nuevaVelocidad}");
                         MessageBox.Show("Speed successfully changed!");
                         reiniciar = true;
                     }
@@ -109,5 +115,9 @@ namespace SimulatorInterface
 
         public bool Instruction()
         { return reiniciar; }
+        public List<string> GetHistorialCambios()
+        {
+            return this.historialCambios;
+        }
     }
 }

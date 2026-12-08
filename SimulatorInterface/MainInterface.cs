@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -19,7 +20,8 @@ namespace SimulatorInterface
         double cycleDuration;
         List<PictureBox> aircraftsPics = new List<PictureBox>();
         Image planeImage = Image.FromFile("plane.png");
-        
+        List<string> historialCambios = new List<string>(); // Lista para guardar cambios de velocidad
+
         // Tamaño del plano lógico (las coordenadas reales de los aviones irán dentro de este rango)
         const double VirtualWidth = 1500;
         const double VirtualHeight = 1000;
@@ -81,6 +83,10 @@ namespace SimulatorInterface
         {
             if (panel1.Height == 0) return (float)distance;
             return (float)((distance / VirtualHeight) * panel1.Height);
+        }
+        public void SetHistorialCambios(List<string> cambios)
+        {
+            this.historialCambios = cambios;
         }
 
         // =======================================================
@@ -563,7 +569,10 @@ namespace SimulatorInterface
             csi.ShowDialog();
             if (csi.Instruction())
             {
+                List<string> cambiosDeEstaVentana = csi.GetHistorialCambios();
+                this.historialCambios.AddRange(cambiosDeEstaVentana);
                 ReiniciarSimulacion();
+                panel1.Refresh();
             }
         }
 
@@ -691,12 +700,41 @@ namespace SimulatorInterface
             }
         }
 
-        private void reportsBtn_Click(object sender, EventArgs e)
+        private void reportsBtn_Click(object sender, EventArgs e) //Que se cree tambien el archivo txt de cambios de velocidades exclusivo
         {
             MissionReportInterface formInforme = new MissionReportInterface(
                 listaPlanes, planificadorMeteo, generadorInformes, securityDistance, cycleDuration);
+            formInforme.SetHistorialCambios(this.historialCambios);
             formInforme.Show(); // Ventana no modal: puedes seguir viendo cómo se actualiza el radar en vivo
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("=== HISTORIA DE CAMBIOS DE VELOCIDAD ===");
+                sb.AppendLine("Fecha: " + DateTime.Now.ToString());
+                sb.AppendLine("===========================================");
+                if (this.historialCambios != null && this.historialCambios.Count > 0)
+                {
+                    foreach (string cambio in this.historialCambios)
+                    {
+                        sb.AppendLine(cambio);
+                    }
+                }
+                else
+                {
+                    sb.AppendLine("No se han registrado cambios de velocidad durante la simulación.");
+                }
+                StreamWriter w = new StreamWriter("historial_cambios_velocidad.txt");
+                w.WriteLine(sb.ToString());
+                w.Close();
+                MessageBox.Show("Informe de cambios de velocidad guardado en 'historial_cambios_velocidad.txt'!");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error al guardar el informe de cambios de velocidad: " + ex.Message);
+            }
+
         }
+    
 
         private void chkOcultarAterrizados_CheckedChanged(object sender, EventArgs e)
         {
@@ -783,6 +821,7 @@ namespace SimulatorInterface
             avionResaltado = null;
             RegenerarCapaEstelasCompleta();
             ActualizarPosicionAviones();
+            panel1.Refresh();
         }
 
         private void HabilitarBotonesSimulacion(bool estado)
