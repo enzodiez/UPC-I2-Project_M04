@@ -600,6 +600,7 @@ namespace FlightLib
                 (string telefono, string email) = db.AirlineTelEmail(planOriginal.GetCompany());
                 writer.WriteLine($"{planOriginal.GetId()}\t{planOriginal.GetCompany()}\t{email}\t{telefono}\t{planOriginal.GetVelocidadNominal()}\t{planCambiado.GetVelocidadNominal()}");
             }
+            writer.Flush();
             writer.Close();
         }
 

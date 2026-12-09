@@ -124,8 +124,24 @@ namespace SimulatorInterface
 
         private void exportBtn_Click(object sender, EventArgs e)
         {
-            listaPlanes.EscribirCambiosVelocidad(flightPlansoriginal, flightPlanscambio, db);
-            MessageBox.Show("File saved successfully!");
+            SaveFileDialog saveFileDialog = new SaveFileDialog();
+            saveFileDialog.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*";
+            saveFileDialog.Title = "Save Speed Plan Changes";
+            saveFileDialog.FileName = "SpeedPlanChanges.txt";
+            if (saveFileDialog.ShowDialog() == DialogResult.OK)
+            {
+                MessageBox.Show("Saving to:\n" + saveFileDialog.FileName);
+                try
+                {
+                    listaPlanes.EscribirCambiosVelocidad(flightPlansoriginal, flightPlanscambio, db);
+                    System.IO.File.Move("CambiosVelocidad.txt", saveFileDialog.FileName);
+                    MessageBox.Show("Speed plan changes exported successfully!");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Error exporting speed plan changes: " + ex.Message);
+                }
+            }
         }
     }
 }

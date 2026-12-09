@@ -105,5 +105,13 @@ namespace SimulatorInterface
             db=new Database("usuarios.db");
             db.Open();
         }
+
+        private void saltarBtn_Click(object sender, EventArgs e)
+        {
+            this.Hide();
+            MainInterface mainForm = new MainInterface();
+            mainForm.ShowDialog();
+            this.Close();
+        }
     }
 }

@@ -1,6 +1,0 @@
-Cambios de velocidad realizados:
-Vuelo	Compañía	Email	Telefono	Velocidad Original	Velocidad Nueva
-TEST2	AIRLINE2			100	4321
-TEST2	AIRLINE2			4321	43
-TEST3	AIRLINE3			100	190
-TEST1	AIRLINE1			100	43
