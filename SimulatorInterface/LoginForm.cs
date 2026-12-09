@@ -30,7 +30,9 @@ namespace SimulatorInterface
                 }
                 db.Open();
                 db.CreateTable();
+                db.CreateTable2();
                 db.Close();
+                
             }
             catch (Exception ex)
             {
@@ -96,6 +98,12 @@ namespace SimulatorInterface
         {
             RegisterForm form = new RegisterForm();
             form.ShowDialog();
+        }
+
+        private void LoginForm_Load(object sender, EventArgs e)
+        {
+            db=new Database("usuarios.db");
+            db.Open();
         }
     }
 }

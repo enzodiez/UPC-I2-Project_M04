@@ -89,3 +89,11 @@ C:\Users\enzod\Desktop\UPC-I2-Project_M04\FlightLib\obj\Debug\FlightLib.csproj.C
 C:\Users\enzod\Desktop\UPC-I2-Project_M04\FlightLib\obj\Debug\FlightLib.csproj.Up2Date
 C:\Users\enzod\Desktop\UPC-I2-Project_M04\FlightLib\obj\Debug\FlightLib.dll
 C:\Users\enzod\Desktop\UPC-I2-Project_M04\FlightLib\obj\Debug\FlightLib.pdb
+C:\Users\vcres\Desktop\negro\UPC-I2-Project_M04\FlightLib\bin\Debug\FlightLib.dll
+C:\Users\vcres\Desktop\negro\UPC-I2-Project_M04\FlightLib\bin\Debug\FlightLib.pdb
+C:\Users\vcres\Desktop\negro\UPC-I2-Project_M04\FlightLib\bin\Debug\System.Data.SQLite.xml
+C:\Users\vcres\Desktop\negro\UPC-I2-Project_M04\FlightLib\obj\Debug\FlightLib.csproj.AssemblyReference.cache
+C:\Users\vcres\Desktop\negro\UPC-I2-Project_M04\FlightLib\obj\Debug\FlightLib.csproj.CoreCompileInputs.cache
+C:\Users\vcres\Desktop\negro\UPC-I2-Project_M04\FlightLib\obj\Debug\FlightLib.csproj.Up2Date
+C:\Users\vcres\Desktop\negro\UPC-I2-Project_M04\FlightLib\obj\Debug\FlightLib.dll
+C:\Users\vcres\Desktop\negro\UPC-I2-Project_M04\FlightLib\obj\Debug\FlightLib.pdb

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -18,12 +19,16 @@ namespace SimulatorInterface
         int currentRow = -1;
         bool reiniciar = false;
         Database db;
+        List<FlightPlan> flightPlanscambio = new List<FlightPlan>();
+        List<FlightPlan> flightPlansoriginal = new List<FlightPlan>();
         public ChangeSpeedsInterface(FlightPlanList listaPlanes, double securityDistance)
         {
             InitializeComponent();
             this.listaPlanes = listaPlanes;
             this.securityDistance = securityDistance;
             db = new Database("usuarios.db");
+            db.Open();
+            db.CreateTable2();
         }
 
         private void ChangeSpeedsInterface_Load(object sender, EventArgs e)
@@ -81,14 +86,17 @@ namespace SimulatorInterface
                 else
                 {
                     double nuevaVelocidad = Convert.ToDouble(textBox1.Text);
-
+                    
                     if (!listaPlanes.HayConflictoConNuevaVelocidad(this.currentRow, nuevaVelocidad, securityDistance))
                     {
+                        flightPlansoriginal.Add(new FlightPlan listaPlanes.GetFlightPlan(this.currentRow));
                         FlightPlan plan = listaPlanes.GetFlightPlan(this.currentRow);
-                        plan.SetVelocidad(nuevaVelocidad);
-                        SpeedsGrid[2, this.currentRow].Value = plan.GetVelocidad();
+                        SpeedsGrid[4, this.currentRow].Value = nuevaVelocidad;
                         MessageBox.Show("Speed successfully changed!");
                         reiniciar = true;
+                        FlightPlan p2 = plan.ClonarCompleto();
+                        p2.SetVelocidad(nuevaVelocidad);
+                        flightPlanscambio.Add(p2);
                     }
                     else
                     {
@@ -109,5 +117,13 @@ namespace SimulatorInterface
 
         public bool Instruction()
         { return reiniciar; }
+
+        private void exportBtn_Click(object sender, EventArgs e)
+        {
+            listaPlanes.EscribirCambiosVelocidad(flightPlansoriginal, flightPlanscambio, db);
+            SaveFileDialog saveFileDialog = new SaveFileDialog();
+            saveFileDialog.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*";
+            
+        }
     }
 }

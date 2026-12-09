@@ -583,5 +583,19 @@ namespace FlightLib
             }
             return false;
         }
+        public void EscribirCambiosVelocidad(List<FlightPlan> original, List<FlightPlan> cambiado,Database db)
+        {
+            StreamWriter writer = new StreamWriter("CambiosVelocidad.txt");
+            writer.WriteLine("Cambios de velocidad realizados:");
+            writer.WriteLine("Vuelo\tCompañía\tEmail\tTelefono\tVelocidad Original\tVelocidad Nueva");
+            for (int i = 0; i < original.Count; i++)
+            {
+                FlightPlan planOriginal = original[i];
+                FlightPlan planCambiado = cambiado[i];
+                (string telefono,string email) = db.AirlineTelEmail(planOriginal.GetCompany());
+                writer.WriteLine($"{planOriginal.GetId()}\t{planOriginal.GetCompany()}\t{email}\t{telefono}\t{planOriginal.GetVelocidad()}\t{planCambiado.GetVelocidad()}");
+            }
+            writer.Close();
+        }
     }
 }

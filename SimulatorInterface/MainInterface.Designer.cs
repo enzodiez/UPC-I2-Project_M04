@@ -43,15 +43,15 @@
             this.changeSpeedBtn = new System.Windows.Forms.Button();
             this.relojAuto = new System.Windows.Forms.Timer(this.components);
             this.panelBotones = new System.Windows.Forms.Panel();
+            this.lblMeteoAleatoriedad = new System.Windows.Forms.Label();
+            this.trackMeteoAleatoriedad = new System.Windows.Forms.TrackBar();
+            this.chkOcultarAterrizados = new System.Windows.Forms.CheckBox();
             this.reportsBtn = new System.Windows.Forms.Button();
             this.chkAutoTactico = new System.Windows.Forms.CheckBox();
             this.saveSimBtn = new System.Windows.Forms.Button();
             this.guardarBtn = new System.Windows.Forms.Button();
             this.undoBtn = new System.Windows.Forms.Button();
             this.restartBtn = new System.Windows.Forms.Button();
-            this.chkOcultarAterrizados = new System.Windows.Forms.CheckBox();
-            this.lblMeteoAleatoriedad = new System.Windows.Forms.Label();
-            this.trackMeteoAleatoriedad = new System.Windows.Forms.TrackBar();
             this.menuContextualRadar = new System.Windows.Forms.ContextMenuStrip(this.components);
             this.provocarTormentaAquíToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.provocarTornadoAquíToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -64,13 +64,13 @@
             // 
             // menuStrip1
             // 
-            this.menuStrip1.GripMargin = new System.Windows.Forms.Padding(2, 2, 0, 2);
             this.menuStrip1.ImageScalingSize = new System.Drawing.Size(20, 20);
             this.menuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.optionsToolStripMenuItem});
-            this.menuStrip1.Location = new System.Drawing.Point(15, 15);
+            this.menuStrip1.Location = new System.Drawing.Point(13, 12);
             this.menuStrip1.Name = "menuStrip1";
-            this.menuStrip1.Size = new System.Drawing.Size(1894, 33);
+            this.menuStrip1.Padding = new System.Windows.Forms.Padding(5, 2, 0, 2);
+            this.menuStrip1.Size = new System.Drawing.Size(1684, 28);
             this.menuStrip1.TabIndex = 0;
             this.menuStrip1.Text = "menuStrip1";
             // 
@@ -82,34 +82,34 @@
             this.startSimulationToolStripMenuItem,
             this.testerToolStripMenuItem});
             this.optionsToolStripMenuItem.Name = "optionsToolStripMenuItem";
-            this.optionsToolStripMenuItem.Size = new System.Drawing.Size(92, 29);
+            this.optionsToolStripMenuItem.Size = new System.Drawing.Size(75, 24);
             this.optionsToolStripMenuItem.Text = "Options";
             // 
             // addANewFlightPlanToolStripMenuItem
             // 
             this.addANewFlightPlanToolStripMenuItem.Name = "addANewFlightPlanToolStripMenuItem";
-            this.addANewFlightPlanToolStripMenuItem.Size = new System.Drawing.Size(433, 34);
+            this.addANewFlightPlanToolStripMenuItem.Size = new System.Drawing.Size(359, 26);
             this.addANewFlightPlanToolStripMenuItem.Text = "Add a new Flight Plan";
             this.addANewFlightPlanToolStripMenuItem.Click += new System.EventHandler(this.addANewFlightPlanToolStripMenuItem_Click);
             // 
             // addSecurityDistanceAndCycleDurationToolStripMenuItem
             // 
             this.addSecurityDistanceAndCycleDurationToolStripMenuItem.Name = "addSecurityDistanceAndCycleDurationToolStripMenuItem";
-            this.addSecurityDistanceAndCycleDurationToolStripMenuItem.Size = new System.Drawing.Size(433, 34);
+            this.addSecurityDistanceAndCycleDurationToolStripMenuItem.Size = new System.Drawing.Size(359, 26);
             this.addSecurityDistanceAndCycleDurationToolStripMenuItem.Text = "Add security distance and cycle duration";
             this.addSecurityDistanceAndCycleDurationToolStripMenuItem.Click += new System.EventHandler(this.addSecurityDistanceAndCycleDurationToolStripMenuItem_Click);
             // 
             // startSimulationToolStripMenuItem
             // 
             this.startSimulationToolStripMenuItem.Name = "startSimulationToolStripMenuItem";
-            this.startSimulationToolStripMenuItem.Size = new System.Drawing.Size(433, 34);
+            this.startSimulationToolStripMenuItem.Size = new System.Drawing.Size(359, 26);
             this.startSimulationToolStripMenuItem.Text = "Start Simulation";
             this.startSimulationToolStripMenuItem.Click += new System.EventHandler(this.startSimulationToolStripMenuItem_Click);
             // 
             // testerToolStripMenuItem
             // 
             this.testerToolStripMenuItem.Name = "testerToolStripMenuItem";
-            this.testerToolStripMenuItem.Size = new System.Drawing.Size(433, 34);
+            this.testerToolStripMenuItem.Size = new System.Drawing.Size(359, 26);
             this.testerToolStripMenuItem.Text = "Tester";
             this.testerToolStripMenuItem.Click += new System.EventHandler(this.testerToolStripMenuItem_Click_1);
             // 
@@ -117,19 +117,19 @@
             // 
             this.panel1.BackColor = System.Drawing.SystemColors.ActiveCaptionText;
             this.panel1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.panel1.Location = new System.Drawing.Point(285, 48);
-            this.panel1.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
+            this.panel1.Location = new System.Drawing.Point(253, 40);
+            this.panel1.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
             this.panel1.Name = "panel1";
-            this.panel1.Size = new System.Drawing.Size(1624, 987);
+            this.panel1.Size = new System.Drawing.Size(1444, 788);
             this.panel1.TabIndex = 1;
             this.panel1.MouseUp += new System.Windows.Forms.MouseEventHandler(this.panel1_MouseUp);
             // 
             // moverBtn
             // 
-            this.moverBtn.Location = new System.Drawing.Point(75, 109);
-            this.moverBtn.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
+            this.moverBtn.Location = new System.Drawing.Point(67, 87);
+            this.moverBtn.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
             this.moverBtn.Name = "moverBtn";
-            this.moverBtn.Size = new System.Drawing.Size(112, 80);
+            this.moverBtn.Size = new System.Drawing.Size(100, 64);
             this.moverBtn.TabIndex = 2;
             this.moverBtn.Text = "Mover";
             this.moverBtn.UseVisualStyleBackColor = true;
@@ -137,10 +137,10 @@
             // 
             // automoverBtn
             // 
-            this.automoverBtn.Location = new System.Drawing.Point(75, 198);
-            this.automoverBtn.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
+            this.automoverBtn.Location = new System.Drawing.Point(67, 158);
+            this.automoverBtn.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
             this.automoverBtn.Name = "automoverBtn";
-            this.automoverBtn.Size = new System.Drawing.Size(112, 79);
+            this.automoverBtn.Size = new System.Drawing.Size(100, 63);
             this.automoverBtn.TabIndex = 3;
             this.automoverBtn.Text = "Automatic simulation";
             this.automoverBtn.UseVisualStyleBackColor = true;
@@ -148,10 +148,10 @@
             // 
             // infoBtn
             // 
-            this.infoBtn.Location = new System.Drawing.Point(75, 285);
-            this.infoBtn.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
+            this.infoBtn.Location = new System.Drawing.Point(67, 228);
+            this.infoBtn.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
             this.infoBtn.Name = "infoBtn";
-            this.infoBtn.Size = new System.Drawing.Size(112, 80);
+            this.infoBtn.Size = new System.Drawing.Size(100, 64);
             this.infoBtn.TabIndex = 4;
             this.infoBtn.Text = "Flight Information";
             this.infoBtn.UseVisualStyleBackColor = true;
@@ -159,10 +159,10 @@
             // 
             // conflictsBtn
             // 
-            this.conflictsBtn.Location = new System.Drawing.Point(75, 375);
-            this.conflictsBtn.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
+            this.conflictsBtn.Location = new System.Drawing.Point(67, 300);
+            this.conflictsBtn.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
             this.conflictsBtn.Name = "conflictsBtn";
-            this.conflictsBtn.Size = new System.Drawing.Size(112, 79);
+            this.conflictsBtn.Size = new System.Drawing.Size(100, 63);
             this.conflictsBtn.TabIndex = 5;
             this.conflictsBtn.Text = "Conflicts";
             this.conflictsBtn.UseVisualStyleBackColor = true;
@@ -170,10 +170,10 @@
             // 
             // changeSpeedBtn
             // 
-            this.changeSpeedBtn.Location = new System.Drawing.Point(75, 463);
-            this.changeSpeedBtn.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
+            this.changeSpeedBtn.Location = new System.Drawing.Point(67, 370);
+            this.changeSpeedBtn.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
             this.changeSpeedBtn.Name = "changeSpeedBtn";
-            this.changeSpeedBtn.Size = new System.Drawing.Size(112, 79);
+            this.changeSpeedBtn.Size = new System.Drawing.Size(100, 63);
             this.changeSpeedBtn.TabIndex = 6;
             this.changeSpeedBtn.Text = "Change Speeds";
             this.changeSpeedBtn.UseVisualStyleBackColor = true;
@@ -201,17 +201,53 @@
             this.panelBotones.Controls.Add(this.conflictsBtn);
             this.panelBotones.Controls.Add(this.infoBtn);
             this.panelBotones.Dock = System.Windows.Forms.DockStyle.Left;
-            this.panelBotones.Location = new System.Drawing.Point(15, 48);
-            this.panelBotones.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
+            this.panelBotones.Location = new System.Drawing.Point(13, 40);
+            this.panelBotones.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
             this.panelBotones.Name = "panelBotones";
-            this.panelBotones.Size = new System.Drawing.Size(270, 987);
+            this.panelBotones.Size = new System.Drawing.Size(240, 788);
             this.panelBotones.TabIndex = 7;
+            // 
+            // lblMeteoAleatoriedad
+            // 
+            this.lblMeteoAleatoriedad.AutoSize = true;
+            this.lblMeteoAleatoriedad.Location = new System.Drawing.Point(36, 714);
+            this.lblMeteoAleatoriedad.Name = "lblMeteoAleatoriedad";
+            this.lblMeteoAleatoriedad.Size = new System.Drawing.Size(165, 16);
+            this.lblMeteoAleatoriedad.TabIndex = 15;
+            this.lblMeteoAleatoriedad.Text = "Aleatoriedad Meteo: 100%";
+            // 
+            // trackMeteoAleatoriedad
+            // 
+            this.trackMeteoAleatoriedad.LargeChange = 25;
+            this.trackMeteoAleatoriedad.Location = new System.Drawing.Point(3, 730);
+            this.trackMeteoAleatoriedad.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
+            this.trackMeteoAleatoriedad.Maximum = 200;
+            this.trackMeteoAleatoriedad.Name = "trackMeteoAleatoriedad";
+            this.trackMeteoAleatoriedad.Size = new System.Drawing.Size(231, 56);
+            this.trackMeteoAleatoriedad.SmallChange = 10;
+            this.trackMeteoAleatoriedad.TabIndex = 100;
+            this.trackMeteoAleatoriedad.TickFrequency = 25;
+            this.trackMeteoAleatoriedad.Value = 100;
+            this.trackMeteoAleatoriedad.Scroll += new System.EventHandler(this.trackMeteoAleatoriedad_Scroll);
+            // 
+            // chkOcultarAterrizados
+            // 
+            this.chkOcultarAterrizados.AutoSize = true;
+            this.chkOcultarAterrizados.Location = new System.Drawing.Point(18, 66);
+            this.chkOcultarAterrizados.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
+            this.chkOcultarAterrizados.Name = "chkOcultarAterrizados";
+            this.chkOcultarAterrizados.Size = new System.Drawing.Size(184, 20);
+            this.chkOcultarAterrizados.TabIndex = 13;
+            this.chkOcultarAterrizados.Text = "Ocultar vuelos aterrizados";
+            this.chkOcultarAterrizados.UseVisualStyleBackColor = true;
+            this.chkOcultarAterrizados.CheckedChanged += new System.EventHandler(this.chkOcultarAterrizados_CheckedChanged);
             // 
             // reportsBtn
             // 
-            this.reportsBtn.Location = new System.Drawing.Point(75, 810);
+            this.reportsBtn.Location = new System.Drawing.Point(67, 648);
+            this.reportsBtn.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.reportsBtn.Name = "reportsBtn";
-            this.reportsBtn.Size = new System.Drawing.Size(112, 79);
+            this.reportsBtn.Size = new System.Drawing.Size(100, 63);
             this.reportsBtn.TabIndex = 12;
             this.reportsBtn.Text = "Reports / AI";
             this.reportsBtn.UseVisualStyleBackColor = true;
@@ -222,9 +258,10 @@
             this.chkAutoTactico.AutoSize = true;
             this.chkAutoTactico.Checked = true;
             this.chkAutoTactico.CheckState = System.Windows.Forms.CheckState.Checked;
-            this.chkAutoTactico.Location = new System.Drawing.Point(20, 53);
+            this.chkAutoTactico.Location = new System.Drawing.Point(18, 42);
+            this.chkAutoTactico.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.chkAutoTactico.Name = "chkAutoTactico";
-            this.chkAutoTactico.Size = new System.Drawing.Size(243, 24);
+            this.chkAutoTactico.Size = new System.Drawing.Size(203, 20);
             this.chkAutoTactico.TabIndex = 11;
             this.chkAutoTactico.Text = "Auto-evitar conflictos y meteo";
             this.chkAutoTactico.UseVisualStyleBackColor = true;
@@ -232,10 +269,9 @@
             // saveSimBtn
             // 
             this.saveSimBtn.Enabled = false;
-            this.saveSimBtn.Location = new System.Drawing.Point(75, 724);
-            this.saveSimBtn.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
+            this.saveSimBtn.Location = new System.Drawing.Point(67, 579);
             this.saveSimBtn.Name = "saveSimBtn";
-            this.saveSimBtn.Size = new System.Drawing.Size(112, 79);
+            this.saveSimBtn.Size = new System.Drawing.Size(100, 63);
             this.saveSimBtn.TabIndex = 10;
             this.saveSimBtn.Text = "Save Simulation";
             this.saveSimBtn.UseVisualStyleBackColor = true;
@@ -243,8 +279,7 @@
             // 
             // guardarBtn
             // 
-            this.guardarBtn.Location = new System.Drawing.Point(75, 781);
-            this.guardarBtn.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
+            this.guardarBtn.Location = new System.Drawing.Point(67, 625);
             this.guardarBtn.Name = "guardarBtn";
             this.guardarBtn.Size = new System.Drawing.Size(0, 0);
             this.guardarBtn.TabIndex = 9;
@@ -254,10 +289,9 @@
             // undoBtn
             // 
             this.undoBtn.Enabled = false;
-            this.undoBtn.Location = new System.Drawing.Point(75, 638);
-            this.undoBtn.Margin = new System.Windows.Forms.Padding(3, 4, 3, 4);
+            this.undoBtn.Location = new System.Drawing.Point(67, 510);
             this.undoBtn.Name = "undoBtn";
-            this.undoBtn.Size = new System.Drawing.Size(112, 79);
+            this.undoBtn.Size = new System.Drawing.Size(100, 63);
             this.undoBtn.TabIndex = 8;
             this.undoBtn.Text = "Undo last step";
             this.undoBtn.UseVisualStyleBackColor = true;
@@ -265,47 +299,14 @@
             // 
             // restartBtn
             // 
-            this.restartBtn.Location = new System.Drawing.Point(75, 551);
-            this.restartBtn.Margin = new System.Windows.Forms.Padding(4, 5, 4, 5);
+            this.restartBtn.Location = new System.Drawing.Point(67, 441);
+            this.restartBtn.Margin = new System.Windows.Forms.Padding(4, 4, 4, 4);
             this.restartBtn.Name = "restartBtn";
-            this.restartBtn.Size = new System.Drawing.Size(112, 79);
+            this.restartBtn.Size = new System.Drawing.Size(100, 63);
             this.restartBtn.TabIndex = 7;
             this.restartBtn.Text = "Restart Simulation";
             this.restartBtn.UseVisualStyleBackColor = true;
             this.restartBtn.Click += new System.EventHandler(this.restartBtn_Click);
-            // 
-            // chkOcultarAterrizados
-            // 
-            this.chkOcultarAterrizados.AutoSize = true;
-            this.chkOcultarAterrizados.Location = new System.Drawing.Point(20, 83);
-            this.chkOcultarAterrizados.Name = "chkOcultarAterrizados";
-            this.chkOcultarAterrizados.Size = new System.Drawing.Size(218, 24);
-            this.chkOcultarAterrizados.TabIndex = 13;
-            this.chkOcultarAterrizados.Text = "Ocultar vuelos aterrizados";
-            this.chkOcultarAterrizados.UseVisualStyleBackColor = true;
-            this.chkOcultarAterrizados.CheckedChanged += new System.EventHandler(this.chkOcultarAterrizados_CheckedChanged);
-            // 
-            // lblMeteoAleatoriedad
-            // 
-            this.lblMeteoAleatoriedad.AutoSize = true;
-            this.lblMeteoAleatoriedad.Location = new System.Drawing.Point(41, 892);
-            this.lblMeteoAleatoriedad.Name = "lblMeteoAleatoriedad";
-            this.lblMeteoAleatoriedad.Size = new System.Drawing.Size(197, 20);
-            this.lblMeteoAleatoriedad.TabIndex = 15;
-            this.lblMeteoAleatoriedad.Text = "Aleatoriedad Meteo: 100%";
-            // 
-            // trackMeteoAleatoriedad
-            // 
-            this.trackMeteoAleatoriedad.LargeChange = 25;
-            this.trackMeteoAleatoriedad.Location = new System.Drawing.Point(3, 912);
-            this.trackMeteoAleatoriedad.Maximum = 200;
-            this.trackMeteoAleatoriedad.Name = "trackMeteoAleatoriedad";
-            this.trackMeteoAleatoriedad.Size = new System.Drawing.Size(260, 69);
-            this.trackMeteoAleatoriedad.SmallChange = 10;
-            this.trackMeteoAleatoriedad.TabIndex = 100;
-            this.trackMeteoAleatoriedad.TickFrequency = 25;
-            this.trackMeteoAleatoriedad.Value = 100;
-            this.trackMeteoAleatoriedad.Scroll += new System.EventHandler(this.trackMeteoAleatoriedad_Scroll);
             // 
             // menuContextualRadar
             // 
@@ -317,41 +318,41 @@
             this.provocarTornadoAquíToolStripMenuItem,
             this.provocarNieblaAquíToolStripMenuItem});
             this.menuContextualRadar.Name = "menuContextualRadar";
-            this.menuContextualRadar.Size = new System.Drawing.Size(273, 133);
+            this.menuContextualRadar.Size = new System.Drawing.Size(237, 76);
             // 
             // provocarTormentaAquíToolStripMenuItem
             // 
             this.provocarTormentaAquíToolStripMenuItem.Name = "provocarTormentaAquíToolStripMenuItem";
-            this.provocarTormentaAquíToolStripMenuItem.Size = new System.Drawing.Size(272, 32);
+            this.provocarTormentaAquíToolStripMenuItem.Size = new System.Drawing.Size(236, 24);
             this.provocarTormentaAquíToolStripMenuItem.Text = "Provocar Tormenta aquí";
             this.provocarTormentaAquíToolStripMenuItem.Click += new System.EventHandler(this.provocarTormentaAquíToolStripMenuItem_Click);
             // 
             // provocarTornadoAquíToolStripMenuItem
             // 
             this.provocarTornadoAquíToolStripMenuItem.Name = "provocarTornadoAquíToolStripMenuItem";
-            this.provocarTornadoAquíToolStripMenuItem.Size = new System.Drawing.Size(272, 32);
+            this.provocarTornadoAquíToolStripMenuItem.Size = new System.Drawing.Size(236, 24);
             this.provocarTornadoAquíToolStripMenuItem.Text = "Provocar Tornado aquí";
             this.provocarTornadoAquíToolStripMenuItem.Click += new System.EventHandler(this.provocarTornadoAquíToolStripMenuItem_Click);
             // 
             // provocarNieblaAquíToolStripMenuItem
             // 
             this.provocarNieblaAquíToolStripMenuItem.Name = "provocarNieblaAquíToolStripMenuItem";
-            this.provocarNieblaAquíToolStripMenuItem.Size = new System.Drawing.Size(272, 32);
+            this.provocarNieblaAquíToolStripMenuItem.Size = new System.Drawing.Size(236, 24);
             this.provocarNieblaAquíToolStripMenuItem.Text = "Provocar Niebla aquí";
             this.provocarNieblaAquíToolStripMenuItem.Click += new System.EventHandler(this.provocarNieblaAquíToolStripMenuItem_Click);
             // 
             // MainInterface
             // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(9F, 20F);
+            this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(1924, 1050);
+            this.ClientSize = new System.Drawing.Size(1710, 840);
             this.Controls.Add(this.panel1);
             this.Controls.Add(this.panelBotones);
             this.Controls.Add(this.menuStrip1);
             this.MainMenuStrip = this.menuStrip1;
             this.Margin = new System.Windows.Forms.Padding(3, 2, 3, 2);
             this.Name = "MainInterface";
-            this.Padding = new System.Windows.Forms.Padding(15);
+            this.Padding = new System.Windows.Forms.Padding(13, 12, 13, 12);
             this.Text = "Main";
             this.Load += new System.EventHandler(this.MainInterface_Load);
             this.menuStrip1.ResumeLayout(false);
