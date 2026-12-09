@@ -177,7 +177,7 @@ namespace SimulatorInterface
                 DialogResult res = MessageBox.Show(mensaje + "\n¿Desea resolver los conflictos automáticamente?", "Predicción de conflictos", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (res == DialogResult.Yes)
                 {
-                    if (listaPlanes.ResolverConflicto(securityDistance))
+                    if (listaPlanes.ResolverConflicto(securityDistance, true))
                     {
                         panel1.Invalidate();
                         MessageBox.Show("Conflictos resueltos ajustando las velocidades de las aeronaves.");
@@ -539,7 +539,7 @@ namespace SimulatorInterface
                 DialogResult res = MessageBox.Show(mensaje + "\n¿Desea resolver los conflictos automáticamente?", "Predicción de conflictos", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (res == DialogResult.Yes)
                 {
-                    if (listaPlanes.ResolverConflicto(securityDistance))
+                    if (listaPlanes.ResolverConflicto(securityDistance, true))
                     {
                         ActualizarPosicionAviones();
                         MessageBox.Show("Conflictos resueltos ajustando las velocidades de las aeronaves.");

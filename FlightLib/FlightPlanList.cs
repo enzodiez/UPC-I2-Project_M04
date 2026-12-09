@@ -420,7 +420,7 @@ namespace FlightLib
         }
 
         // Resuelve todos los conflictos resolubles por velocidad; si queda alguno (frontal), deja las mejoras aplicadas y devuelve false
-        public bool ResolverConflicto(double distanciaSeguridad)
+        public bool ResolverConflicto(double distanciaSeguridad, bool fijarComoNominal = false)
         {
             int n = flightsPlans.Count;
             if (n < 2) return false;
@@ -435,7 +435,11 @@ namespace FlightLib
 
             for (int iter = 0; iter < maxIteraciones; iter++)
             {
-                if (conflictosActuales == 0) return true;
+                if (conflictosActuales == 0)
+                {
+                    if (fijarComoNominal) FijarVelocidadesActualesComoNominales();
+                    return true;
+                }
 
                 List<int> nodosEnConflicto = new List<int>();
                 int maxGrado = 0;
@@ -507,6 +511,7 @@ namespace FlightLib
                 conflictosActuales = ContarAristasConflicto(matriz);
             }
 
+            if (fijarComoNominal) FijarVelocidadesActualesComoNominales();
             return conflictosActuales == 0;
         }
 
@@ -560,7 +565,7 @@ namespace FlightLib
             {
                 if (i != indiceAvion)
                 {
-                    FlightPlan otroPlan = flightsPlans[i].ClonarEnOrigen(flightsPlans[i].GetVelocidad());
+                    FlightPlan otroPlan = flightsPlans[i].ClonarEnOrigen(flightsPlans[i].GetVelocidadNominal());
                     if (planModificado.HayConflictoFuturo(otroPlan, distanciaSeguridad))
                     {
                         return true;
@@ -583,7 +588,7 @@ namespace FlightLib
             }
             return false;
         }
-        public void EscribirCambiosVelocidad(List<FlightPlan> original, List<FlightPlan> cambiado,Database db)
+        public void EscribirCambiosVelocidad(List<FlightPlan> original, List<FlightPlan> cambiado, Database db)
         {
             StreamWriter writer = new StreamWriter("CambiosVelocidad.txt");
             writer.WriteLine("Cambios de velocidad realizados:");
@@ -592,10 +597,18 @@ namespace FlightLib
             {
                 FlightPlan planOriginal = original[i];
                 FlightPlan planCambiado = cambiado[i];
-                (string telefono,string email) = db.AirlineTelEmail(planOriginal.GetCompany());
-                writer.WriteLine($"{planOriginal.GetId()}\t{planOriginal.GetCompany()}\t{email}\t{telefono}\t{planOriginal.GetVelocidad()}\t{planCambiado.GetVelocidad()}");
+                (string telefono, string email) = db.AirlineTelEmail(planOriginal.GetCompany());
+                writer.WriteLine($"{planOriginal.GetId()}\t{planOriginal.GetCompany()}\t{email}\t{telefono}\t{planOriginal.GetVelocidadNominal()}\t{planCambiado.GetVelocidadNominal()}");
             }
             writer.Close();
+        }
+
+        private void FijarVelocidadesActualesComoNominales()
+        {
+            for (int i = 0; i < flightsPlans.Count; i++)
+            {
+                flightsPlans[i].SetVelocidadNominal(flightsPlans[i].GetVelocidad());
+            }
         }
     }
 }

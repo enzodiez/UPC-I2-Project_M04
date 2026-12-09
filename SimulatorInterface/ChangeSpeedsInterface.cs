@@ -58,7 +58,7 @@ namespace SimulatorInterface
                 SpeedsGrid[1, i].Value = telefono;
                 SpeedsGrid[2, i].Value = email;
                 SpeedsGrid[3, i].Value = plan.GetId();
-                SpeedsGrid[4, i].Value = plan.GetVelocidad();
+                SpeedsGrid[4, i].Value = plan.GetVelocidadNominal();
             }
         }
 
@@ -89,13 +89,13 @@ namespace SimulatorInterface
                     
                     if (!listaPlanes.HayConflictoConNuevaVelocidad(this.currentRow, nuevaVelocidad, securityDistance))
                     {
-                        flightPlansoriginal.Add(new FlightPlan listaPlanes.GetFlightPlan(this.currentRow));
-                        FlightPlan plan = listaPlanes.GetFlightPlan(this.currentRow);
+                        flightPlansoriginal.Add(listaPlanes.GetFlightPlan(this.currentRow).ClonarCompleto());
+                        listaPlanes.GetFlightPlan(this.currentRow).SetVelocidadNominal(nuevaVelocidad);
                         SpeedsGrid[4, this.currentRow].Value = nuevaVelocidad;
                         MessageBox.Show("Speed successfully changed!");
                         reiniciar = true;
-                        FlightPlan p2 = plan.ClonarCompleto();
-                        p2.SetVelocidad(nuevaVelocidad);
+                        FlightPlan p2 = listaPlanes.GetFlightPlan(this.currentRow).ClonarCompleto();
+                        p2.SetVelocidadNominal(nuevaVelocidad);
                         flightPlanscambio.Add(p2);
                     }
                     else
@@ -112,6 +112,10 @@ namespace SimulatorInterface
 
         private void button2_Click(object sender, EventArgs e)
         {
+            if (db != null)
+            {
+                db.Close();
+            }
             Close();
         }
 
@@ -121,9 +125,7 @@ namespace SimulatorInterface
         private void exportBtn_Click(object sender, EventArgs e)
         {
             listaPlanes.EscribirCambiosVelocidad(flightPlansoriginal, flightPlanscambio, db);
-            SaveFileDialog saveFileDialog = new SaveFileDialog();
-            saveFileDialog.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*";
-            
+            MessageBox.Show("File saved successfully!");
         }
     }
 }

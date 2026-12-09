@@ -57,6 +57,7 @@ namespace FlightLib
 
         // Getters de telemetría, desvíos y métricas de misión
         public double GetVelocidadNominal() { return this.velocidadNominal; }
+        public void SetVelocidadNominal(double velocidadNom) { this.velocidadNominal = velocidadNom; }
         public double GetVelocidadTramoFinal() { return this.velocidadTramoFinal; }
         public bool EstaEnDesvio() { return this.waypointsActivos.Count > 0; }
         public int GetNumeroDesvios() { return this.numeroDesvios; }
