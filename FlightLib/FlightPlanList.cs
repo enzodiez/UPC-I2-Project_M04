@@ -419,100 +419,166 @@ namespace FlightLib
             return total;
         }
 
-        // Resuelve todos los conflictos resolubles por velocidad; si queda alguno (frontal), deja las mejoras aplicadas y devuelve false
         public bool ResolverConflicto(double distanciaSeguridad, bool fijarComoNominal = false)
         {
             int n = flightsPlans.Count;
             if (n < 2) return false;
 
-            bool[,] matriz = ConstruirMatrizConflictos(distanciaSeguridad);
-            int conflictosActuales = ContarAristasConflicto(matriz);
-            if (conflictosActuales == 0) return true;
-
             double[] factores = new double[] { 0.30, 0.40, 0.50, 0.60, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.05, 1.10, 1.15, 1.25, 1.40, 1.60, 1.85, 2.15 };
-            Random rng = new Random(42);
-            int maxIteraciones = 300;
 
-            for (int iter = 0; iter < maxIteraciones; iter++)
+            // 2 pasadas completas idénticas a pulsar el botón dos veces seguidas si queda algún cruce encadenado
+            for (int pasada = 0; pasada < 2; pasada++)
             {
+                bool[,] matriz = ConstruirMatrizConflictos(distanciaSeguridad);
+                int conflictosActuales = ContarAristasConflicto(matriz);
                 if (conflictosActuales == 0)
                 {
                     if (fijarComoNominal) FijarVelocidadesActualesComoNominales();
                     return true;
                 }
 
-                List<int> nodosEnConflicto = new List<int>();
-                int maxGrado = 0;
-                int nodoMaxGrado = -1;
-
+                bool[,] esFrontal = new bool[n, n];
+                int frontalesFijos = 0;
                 for (int i = 0; i < n; i++)
                 {
-                    int grado = 0;
-                    for (int j = 0; j < n; j++)
+                    for (int j = i + 1; j < n; j++)
                     {
-                        if (matriz[i, j]) grado++;
-                    }
-                    if (grado > 0)
-                    {
-                        nodosEnConflicto.Add(i);
-                        if (grado > maxGrado)
+                        if (matriz[i, j] && EsConflictoFrontalPuro(flightsPlans[i], flightsPlans[j], distanciaSeguridad))
                         {
-                            maxGrado = grado;
-                            nodoMaxGrado = i;
+                            esFrontal[i, j] = true;
+                            esFrontal[j, i] = true;
+                            frontalesFijos++;
                         }
                     }
                 }
 
-                int nodoElegido = (iter % 2 == 0 && nodoMaxGrado != -1)
-                    ? nodoMaxGrado
-                    : nodosEnConflicto[rng.Next(0, nodosEnConflicto.Count)];
-
-                int aristasAntesNodo = 0;
-                for (int j = 0; j < n; j++)
+                int resolublesActuales = conflictosActuales - frontalesFijos;
+                if (resolublesActuales <= 0)
                 {
-                    if (matriz[nodoElegido, j]) aristasAntesNodo++;
+                    break;
                 }
 
-                FlightPlan respaldoAvion = flightsPlans[nodoElegido].ClonarCompleto();
-                int mejorAristasNodo = aristasAntesNodo;
-                double mejorFactor = 1.0;
-
-                for (int f = 0; f < factores.Length; f++)
+                Random rng = new Random(42 + pasada);
+                int mejorGlobalConflictos = conflictosActuales;
+                List<FlightPlan> mejorEstadoGlobal = new List<FlightPlan>();
+                for (int i = 0; i < n; i++)
                 {
-                    flightsPlans[nodoElegido] = respaldoAvion.ClonarCompleto();
-                    flightsPlans[nodoElegido].EscalarVelocidadesRuta(factores[f]);
+                    mejorEstadoGlobal.Add(flightsPlans[i].ClonarCompleto());
+                }
 
-                    int aristasCandidato = 0;
-                    if (!flightsPlans[nodoElegido].EnDestino())
+                int sinMejora = 0;
+
+                for (int iter = 0; iter < 300; iter++)
+                {
+                    if (resolublesActuales <= 0 || conflictosActuales == 0)
                     {
+                        break;
+                    }
+
+                    List<int> nodosResolubles = new List<int>();
+                    int maxGradoResoluble = 0;
+                    int nodoMaxGrado = -1;
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        int gradoResoluble = 0;
                         for (int j = 0; j < n; j++)
                         {
-                            if (j != nodoElegido && !flightsPlans[j].EnDestino())
+                            if (matriz[i, j] && !esFrontal[i, j])
                             {
-                                if (flightsPlans[nodoElegido].HayConflictoFuturo(flightsPlans[j], distanciaSeguridad))
-                                {
-                                    aristasCandidato++;
-                                }
+                                gradoResoluble++;
+                            }
+                        }
+
+                        if (gradoResoluble > 0)
+                        {
+                            nodosResolubles.Add(i);
+                            if (gradoResoluble > maxGradoResoluble)
+                            {
+                                maxGradoResoluble = gradoResoluble;
+                                nodoMaxGrado = i;
                             }
                         }
                     }
 
-                    if (aristasCandidato < mejorAristasNodo || (aristasCandidato == mejorAristasNodo && rng.Next(0, 3) == 0))
+                    if (nodosResolubles.Count == 0)
                     {
-                        mejorAristasNodo = aristasCandidato;
-                        mejorFactor = factores[f];
+                        break;
+                    }
+
+                    int nodoElegido = (iter % 3 == 0 && nodoMaxGrado != -1)
+                        ? nodoMaxGrado
+                        : nodosResolubles[rng.Next(0, nodosResolubles.Count)];
+
+                    int aristasAntesNodo = 0;
+                    for (int j = 0; j < n; j++)
+                    {
+                        if (matriz[nodoElegido, j]) aristasAntesNodo++;
+                    }
+
+                    FlightPlan respaldoAvion = flightsPlans[nodoElegido].ClonarCompleto();
+                    int mejorAristasNodo = aristasAntesNodo;
+                    double mejorFactor = 1.0;
+
+                    for (int f = 0; f < factores.Length; f++)
+                    {
+                        flightsPlans[nodoElegido] = respaldoAvion.ClonarCompleto();
+                        flightsPlans[nodoElegido].EscalarVelocidadesRuta(factores[f]);
+
+                        int aristasCandidato = 0;
+                        if (!flightsPlans[nodoElegido].EnDestino())
+                        {
+                            for (int j = 0; j < n; j++)
+                            {
+                                if (j != nodoElegido && !flightsPlans[j].EnDestino())
+                                {
+                                    if (flightsPlans[nodoElegido].HayConflictoFuturo(flightsPlans[j], distanciaSeguridad))
+                                    {
+                                        aristasCandidato++;
+                                    }
+                                }
+                            }
+                        }
+
+                        bool aceptarEmpate = (aristasCandidato == mejorAristasNodo && sinMejora > 15 && rng.Next(0, 3) == 0);
+                        if (aristasCandidato < mejorAristasNodo || aceptarEmpate)
+                        {
+                            mejorAristasNodo = aristasCandidato;
+                            mejorFactor = factores[f];
+                        }
+                    }
+
+                    flightsPlans[nodoElegido] = respaldoAvion.ClonarCompleto();
+                    flightsPlans[nodoElegido].EscalarVelocidadesRuta(mejorFactor);
+
+                    ActualizarFilaColumnaMatriz(matriz, nodoElegido, distanciaSeguridad);
+                    conflictosActuales = ContarAristasConflicto(matriz);
+                    resolublesActuales = Math.Max(0, conflictosActuales - frontalesFijos);
+
+                    if (conflictosActuales < mejorGlobalConflictos)
+                    {
+                        mejorGlobalConflictos = conflictosActuales;
+                        mejorEstadoGlobal.Clear();
+                        for (int i = 0; i < n; i++)
+                        {
+                            mejorEstadoGlobal.Add(flightsPlans[i].ClonarCompleto());
+                        }
+                        sinMejora = 0;
+                    }
+                    else
+                    {
+                        sinMejora++;
                     }
                 }
 
-                flightsPlans[nodoElegido] = respaldoAvion.ClonarCompleto();
-                flightsPlans[nodoElegido].EscalarVelocidadesRuta(mejorFactor);
-
-                ActualizarFilaColumnaMatriz(matriz, nodoElegido, distanciaSeguridad);
-                conflictosActuales = ContarAristasConflicto(matriz);
+                for (int i = 0; i < n; i++)
+                {
+                    flightsPlans[i] = mejorEstadoGlobal[i].ClonarCompleto();
+                }
             }
 
             if (fijarComoNominal) FijarVelocidadesActualesComoNominales();
-            return conflictosActuales == 0;
+            return ContarAristasConflicto(ConstruirMatrizConflictos(distanciaSeguridad)) == 0;
         }
 
         public bool CargarUnaLinea(string linea)
@@ -610,6 +676,32 @@ namespace FlightLib
             {
                 flightsPlans[i].SetVelocidadNominal(flightsPlans[i].GetVelocidad());
             }
+        }
+
+        private bool EsConflictoFrontalPuro(FlightPlan a, FlightPlan b, double distanciaSeguridad)
+        {
+            double dxa = a.GetDestino().GetX() - a.GetCurrentPosition().GetX();
+            double dya = a.GetDestino().GetY() - a.GetCurrentPosition().GetY();
+            double dxb = b.GetDestino().GetX() - b.GetCurrentPosition().GetX();
+            double dyb = b.GetDestino().GetY() - b.GetCurrentPosition().GetY();
+
+            double la = Math.Sqrt(dxa * dxa + dya * dya);
+            double lb = Math.Sqrt(dxb * dxb + dyb * dyb);
+            if (la < 1e-6 || lb < 1e-6) return false;
+
+            double uax = dxa / la, uay = dya / la;
+            double ubx = dxb / lb, uby = dyb / lb;
+
+            // Sentidos opuestos (ángulo > ~162 grados)
+            double prodEscalar = uax * ubx + uay * uby;
+            if (prodEscalar > -0.95) return false;
+
+            // Distancia lateral entre las dos rectas de vuelo
+            double rx = b.GetCurrentPosition().GetX() - a.GetCurrentPosition().GetX();
+            double ry = b.GetCurrentPosition().GetY() - a.GetCurrentPosition().GetY();
+            double distLateral = Math.Abs(rx * uay - ry * uax);
+
+            return distLateral < distanciaSeguridad;
         }
     }
 }
