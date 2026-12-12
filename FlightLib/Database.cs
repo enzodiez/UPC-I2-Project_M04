@@ -111,6 +111,27 @@ namespace FlightLib
             }
         }
 
+        // Devolver todas las compañías de la base de datos en un DataTable
+        public DataTable GetAllCompanies()
+        {
+            DataTable dt = new DataTable();
+            string query = "SELECT name AS Name, telefone AS Telephone, email AS Email " +
+                           "FROM companies ORDER BY name";
+            SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx);
+            adp.Fill(dt);
+            return dt;
+        }
+
+        // Devolver los nombres de usuario registrados en un DataTable sin contraseñas
+        public DataTable GetAllUsers()
+        {
+            DataTable dt = new DataTable();
+            string query = "SELECT username AS Username FROM usuarios ORDER BY username";
+            SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx);
+            adp.Fill(dt);
+            return dt;
+        }
+
         // Devuelve true si el usuario ya existe
         public bool UserExists(string username)
         {

@@ -60,12 +60,15 @@ namespace SimulatorInterface
                 string email = "N/A";
                 try
                 {
+                    db.Open();  
                     var datos = db.AirlineTelEmail(avionSeleccionado.GetCompany());
+                    db.Close(); 
                     if (!string.IsNullOrWhiteSpace(datos.Item1)) telefono = datos.Item1;
                     if (!string.IsNullOrWhiteSpace(datos.Item2)) email = datos.Item2;
                 }
                 catch
                 {
+                    db.Close();
                     telefono = "Pendiente BD";
                     email = "Pendiente BD";
                 }

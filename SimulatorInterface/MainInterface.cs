@@ -944,5 +944,21 @@ namespace SimulatorInterface
                 AlarmaMeteorologica();
             }
         }
+
+        private void companiesDatabaseToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            // Pausamos la simulación automática mientras el usuario trabaja con la base de datos
+            bool estabaAutomatico = relojAuto.Enabled;
+            relojAuto.Stop();
+
+            CompaniesInterface form = new CompaniesInterface();
+            form.ShowDialog();
+
+            // Si la simulación estaba en marcha, la reanudamos
+            if (estabaAutomatico && listaPlanes.HayVuelosEnCurso())
+            {
+                relojAuto.Start();
+            }
+        }
     }
 }
