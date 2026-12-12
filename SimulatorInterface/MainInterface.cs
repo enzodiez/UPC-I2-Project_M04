@@ -32,6 +32,7 @@ namespace SimulatorInterface
         int[] indicesUltimoPuntoPintado = new int[0];
         double clicDerechoWorldX;
         double clicDerechoWorldY;
+        private int avionhover = -1;
 
         public MainInterface()
         {
@@ -232,6 +233,8 @@ namespace SimulatorInterface
             panel1.Controls.Add(aircraftsPics[i]);
             aircraftsPics[i].BringToFront();
             aircraftsPics[i].Click += aircraftsPics_Click;
+            aircraftsPics[i].MouseHover+= aircraftsPics_MouseHover; //primero en rojo pq no estan creados abajo
+            aircraftsPics[i].MouseLeave += aircraftsPics_MouseLeave;
         }
 
         private void ActualizarPosicionAviones()
@@ -447,6 +450,7 @@ namespace SimulatorInterface
                             }
                         }
                     }
+                    
 
                     string marcaDesvio = (!enDestino && plan.EstaEnDesvio()) ? " [DESVÍO]" : "";
                     string info = $"{plan.GetCompany()} {plan.GetId()} ({Math.Round(plan.GetVelocidad(), 0)} kts){marcaDesvio}";
@@ -459,6 +463,20 @@ namespace SimulatorInterface
                     if (!enDestino)
                     {
                         graphics.DrawEllipse(Pens.Red, current.X - radioPx, current.Y - radioPy, radioPx * 2, radioPy * 2);
+                    }
+                }
+                if (avionhover != -1 && avionhover < listaPlanes.GetIndex())
+                {
+                    FlightPlan planHover = listaPlanes.GetFlightPlan(avionhover);
+                    Point origenhover = WorldToScreen(planHover.GetOrigen().GetX(), planHover.GetOrigen().GetY());
+                    Point currenthover = WorldToScreen(planHover.GetCurrentPosition().GetX(), planHover.GetCurrentPosition().GetY());
+                    Point destinohover = WorldToScreen(planHover.GetDestino().GetX(), planHover.GetDestino().GetY());
+                    {
+                        using(Pen penBlanca = new Pen(Color.White, 3.5f))
+                        {
+                            graphics.DrawLine(penBlanca, origenhover, currenthover);
+                            graphics.DrawLine(penBlanca, currenthover, destinohover);
+                        }
                     }
                 }
             }
@@ -959,6 +977,30 @@ namespace SimulatorInterface
             {
                 relojAuto.Start();
             }
+        }
+        private void aircraftsPics_MouseHover(object sender, EventArgs e)
+        {
+            PictureBox picencima= (PictureBox)sender;   
+            int indice = aircraftsPics.IndexOf(picencima);
+            if (indice < 0) return;
+            int nuevotamaño = 40;
+            Point screenpos=WorldToScreen(listaPlanes.GetFlightPlan(indice).GetCurrentPosition().GetX(), listaPlanes.GetFlightPlan(indice).GetCurrentPosition().GetY());
+            picencima.Size=new Size(nuevotamaño, nuevotamaño);
+            picencima.Location = new Point(screenpos.X - nuevotamaño / 2, screenpos.Y - nuevotamaño / 2);
+            this.avionhover = indice;
+            panel1.Invalidate();
+        }
+        private void aircraftsPics_MouseLeave(object sender, EventArgs e)
+        {
+            PictureBox picfuera=(PictureBox)sender;
+            int inidice=aircraftsPics.IndexOf(picfuera);
+            if (inidice < 0) return;
+            int tamnormal = CalcularTamanoIconoAvion();
+            Point screenpos = WorldToScreen(listaPlanes.GetFlightPlan(inidice).GetCurrentPosition().GetX(), listaPlanes.GetFlightPlan(inidice).GetCurrentPosition().GetY());
+            picfuera.Size = new Size(tamnormal, tamnormal);
+            picfuera.Location = new Point(screenpos.X - tamnormal / 2, screenpos.Y - tamnormal / 2);
+            this.avionhover = -1;
+            panel1.Invalidate();
         }
     }
 }
