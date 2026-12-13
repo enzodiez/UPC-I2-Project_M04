@@ -14,12 +14,14 @@ namespace FlightLib
         Stack<List<FenomenoMeteo>> historialMeteo = new Stack<List<FenomenoMeteo>>();
         GestorMeteorologico gestorMeteo = new GestorMeteorologico();
 
+        // Devuelve el gestor meteorológico asociado a la lista de planes de vuelo (sin parámetros; devuelve: GestorMeteorologico)
         public GestorMeteorologico GetGestorMeteorologico()
         {
             return this.gestorMeteo;
         }
 
-        private void GuardarEstado()
+        // Guarda una instantánea completa de los vuelos y fenómenos actuales en las pilas de deshacer (sin parámetros; no devuelve nada)
+        public void GuardarEstado()
         {
             List<FlightPlan> estado = new List<FlightPlan>();
             for (int i = 0; i < flightsPlans.Count; i++)
@@ -37,11 +39,13 @@ namespace FlightLib
             historialMeteo.Push(estadoMeteo);
         }
 
+        // Indica si existen estados previos guardados para ejecutar la acción deshacer (sin parámetros; devuelve: bool)
         public bool PuedeDeshacer()
         {
             return historial.Count > 0;
         }
 
+        // Restaura la simulación al estado inmediatamente anterior almacenado en las pilas Undo (sin parámetros; devuelve: bool)
         public bool Retroceder()
         {
             if (historial.Count == 0)
@@ -61,39 +65,41 @@ namespace FlightLib
             return true;
         }
 
+        // Guarda el estado completo de vuelos, historial Undo y meteorología en un fichero de texto (parámetros: ruta, securityDistance, cycleDuration; no devuelve nada)
         public void GuardarEnArchivo(string ruta, double securityDistance, double cycleDuration)
         {
-            StreamWriter writer = new StreamWriter(ruta);
-            writer.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "SIMULACION;{0};{1}", securityDistance, cycleDuration));
-
-            for (int i = 0; i < flightsPlans.Count; i++)
+            using (StreamWriter writer = new StreamWriter(ruta))
             {
-                writer.WriteLine(FormatearLineaVueloGuardado(flightsPlans[i]));
-            }
+                writer.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "SIMULACION;{0};{1}", securityDistance, cycleDuration));
 
-            foreach (List<FlightPlan> estado in historial)
-            {
-                writer.WriteLine("ESTADO");
-                for (int i = 0; i < estado.Count; i++)
+                for (int i = 0; i < flightsPlans.Count; i++)
                 {
-                    writer.WriteLine(FormatearLineaVueloGuardado(estado[i]));
+                    writer.WriteLine(FormatearLineaVueloGuardado(flightsPlans[i]));
+                }
+
+                foreach (List<FlightPlan> estado in historial)
+                {
+                    writer.WriteLine("ESTADO");
+                    for (int i = 0; i < estado.Count; i++)
+                    {
+                        writer.WriteLine(FormatearLineaVueloGuardado(estado[i]));
+                    }
+                }
+
+                List<FenomenoMeteo> fenomenos = gestorMeteo.GetFenomenosActivos();
+                if (fenomenos.Count > 0)
+                {
+                    writer.WriteLine("METEO");
+                    for (int i = 0; i < fenomenos.Count; i++)
+                    {
+                        writer.WriteLine(fenomenos[i].Serializar());
+                    }
                 }
             }
-
-            List<FenomenoMeteo> fenomenos = gestorMeteo.GetFenomenosActivos();
-            if (fenomenos.Count > 0)
-            {
-                writer.WriteLine("METEO");
-                for (int i = 0; i < fenomenos.Count; i++)
-                {
-                    writer.WriteLine(fenomenos[i].Serializar());
-                }
-            }
-
-            writer.Close();
         }
 
+        // Formatea todos los datos y métricas de un plan de vuelo en una línea serializada (parámetros: avion; devuelve: string)
         private string FormatearLineaVueloGuardado(FlightPlan avion)
         {
             return string.Format(System.Globalization.CultureInfo.InvariantCulture,
@@ -112,6 +118,7 @@ namespace FlightLib
                 avion.GetNumeroDesvios());
         }
 
+        // Carga y restaura una simulación completa previamente guardada desde un fichero de texto (parámetros: ruta, out distancia, out duracion; devuelve: bool)
         public bool CargarSimulacionDesdeArchivo(string ruta, out double distancia, out double duracion)
         {
             distancia = 0;
@@ -187,6 +194,7 @@ namespace FlightLib
             }
         }
 
+        // Reconstruye un objeto FlightPlan a partir de una línea de simulación guardada (parámetros: linea; devuelve: FlightPlan)
         private FlightPlan ParsearVueloGuardado(string linea)
         {
             string[] datos = linea.Split(';');
@@ -208,6 +216,10 @@ namespace FlightLib
             FlightPlan avion = new FlightPlan(id, company, xi, yi, xf, yf, vel);
             avion.GetCurrentPosition().SetX(xa);
             avion.GetCurrentPosition().SetY(ya);
+            if (avion.GetOrigen().Distancia(avion.GetCurrentPosition()) > 1e-3)
+            {
+                avion.GetHistorialRecorrido().Add(new Position(xa, ya));
+            }
             avion.SetFlightCompleted(completado);
 
             if (datos.Length == 16)
@@ -223,6 +235,7 @@ namespace FlightLib
             return avion;
         }
 
+        // Restaura la pila de estados históricos invirtiendo el orden leído del archivo (parámetros: pilaLeida; no devuelve nada)
         public void RestaurarHistorial(Stack<List<FlightPlan>> pilaLeida)
         {
             historial.Clear();
@@ -232,6 +245,7 @@ namespace FlightLib
             }
         }
 
+        // Sustituye la lista actual de planes de vuelo por una nueva y limpia historiales (parámetros: nuevaLista; no devuelve nada)
         public void SustituirPlanes(FlightPlanList nuevaLista)
         {
             flightsPlans.Clear();
@@ -243,6 +257,7 @@ namespace FlightLib
             historialMeteo.Clear();
         }
 
+        // Elimina el plan de vuelo situado en la posición indicada (parámetros: i; no devuelve nada)
         public void DeleteFlightPlan(int i)
         {
             if (i >= 0 && i < flightsPlans.Count)
@@ -251,14 +266,19 @@ namespace FlightLib
             }
         }
 
+        // Devuelve el número total de planes de vuelo registrados en la lista (sin parámetros; devuelve: int)
         public int GetIndex()
         {
             return flightsPlans.Count;
         }
+
+        // Añade un nuevo plan de vuelo al final de la lista (parámetros: p; no devuelve nada)
         public void AddFlightPlan(FlightPlan p)
         {
             flightsPlans.Add(p);
         }
+
+        // Devuelve el plan de vuelo almacenado en el índice indicado o null si está fuera de rango (parámetros: i; devuelve: FlightPlan)
         public FlightPlan GetFlightPlan(int i)
         {
             if (i < 0 || i >= flightsPlans.Count)
@@ -268,6 +288,8 @@ namespace FlightLib
 
             return flightsPlans[i];
         }
+
+        // Indica si queda al menos un vuelo activo que no haya llegado a su destino (sin parámetros; devuelve: bool)
         public bool HayVuelosEnCurso()
         {
             for (int i = 0; i < flightsPlans.Count; i++)
@@ -279,11 +301,16 @@ namespace FlightLib
             }
             return false;
         }
-        public void Mover(double tiempo)
+
+        // Avanza un ciclo de tiempo todos los vuelos en curso guardando opcionalmente el estado previo para Undo (parámetros: tiempo, guardarEstadoPrevio; no devuelve nada)
+        public void Mover(double tiempo, bool guardarEstadoPrevio = true)
         {
             if (!HayVuelosEnCurso())
                 return;
-            GuardarEstado();
+            if (guardarEstadoPrevio)
+            {
+                GuardarEstado();
+            }
             for (int i = 0; i < flightsPlans.Count; i++)
             {
                 if (!flightsPlans[i].GetFlightCompleted())
@@ -297,6 +324,7 @@ namespace FlightLib
             }
         }
 
+        // Comprueba si existen pérdidas de separación actuales entre pares de aeronaves activas (parámetros: distanciaSeguridad; devuelve: string)
         public string ComprobarConflictos(double distanciaSeguridad)
         {
             string message = "";
@@ -316,6 +344,7 @@ namespace FlightLib
             return message;
         }
 
+        // Predice todos los pares de vuelos que entrarán en conflicto a lo largo de sus trayectorias futuras (parámetros: distanciaSeguridad; devuelve: string)
         public string PredecirConflictos(double distanciaSeguridad)
         {
             string mensaje = "";
@@ -343,6 +372,7 @@ namespace FlightLib
             return mensaje;
         }
 
+        // Indica de forma booleana si existe algún conflicto futuro entre los vuelos activos (parámetros: distanciaSeguridad; devuelve: bool)
         public bool CompruebaConflicto(double distanciaSeguridad)
         {
             for (int i = 0; i < flightsPlans.Count; i++)
@@ -362,6 +392,7 @@ namespace FlightLib
             return false;
         }
 
+        // Construye la matriz simétrica de adyacencia de conflictos futuros entre pares de aeronaves (parámetros: distanciaSeguridad; devuelve: bool[,])
         public bool[,] ConstruirMatrizConflictos(double distanciaSeguridad)
         {
             int n = flightsPlans.Count;
@@ -385,6 +416,7 @@ namespace FlightLib
             return matriz;
         }
 
+        // Recalcula únicamente la fila y columna de un avión modificado en la matriz de conflictos (parámetros: matriz, indice, distanciaSeguridad; no devuelve nada)
         public void ActualizarFilaColumnaMatriz(bool[,] matriz, int indice, double distanciaSeguridad)
         {
             int n = flightsPlans.Count;
@@ -405,6 +437,7 @@ namespace FlightLib
             }
         }
 
+        // Cuenta el número total de pares en conflicto presentes en la matriz (parámetros: matriz; devuelve: int)
         private int ContarAristasConflicto(bool[,] matriz)
         {
             int n = matriz.GetLength(0);
@@ -419,6 +452,7 @@ namespace FlightLib
             return total;
         }
 
+        // Optimiza las velocidades de las aeronaves mediante búsqueda local estocástica para eliminar conflictos futuros (parámetros: distanciaSeguridad, fijarComoNominal; devuelve: bool)
         public bool ResolverConflicto(double distanciaSeguridad, bool fijarComoNominal = false)
         {
             int n = flightsPlans.Count;
@@ -426,7 +460,6 @@ namespace FlightLib
 
             double[] factores = new double[] { 0.30, 0.40, 0.50, 0.60, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.05, 1.10, 1.15, 1.25, 1.40, 1.60, 1.85, 2.15 };
 
-            // 2 pasadas completas idénticas a pulsar el botón dos veces seguidas si queda algún cruce encadenado
             for (int pasada = 0; pasada < 2; pasada++)
             {
                 bool[,] matriz = ConstruirMatrizConflictos(distanciaSeguridad);
@@ -581,6 +614,7 @@ namespace FlightLib
             return ContarAristasConflicto(ConstruirMatrizConflictos(distanciaSeguridad)) == 0;
         }
 
+        // Parsea una línea CSV de plan de vuelo y la añade si es válida y no está duplicada (parámetros: linea; devuelve: bool)
         public bool CargarUnaLinea(string linea)
         {
             if (string.IsNullOrWhiteSpace(linea)) return false;
@@ -612,6 +646,7 @@ namespace FlightLib
             }
         }
 
+        // Reinicia todos los planes de vuelo al origen y limpia historiales y meteorología (sin parámetros; no devuelve nada)
         public void ResetAll()
         {
             for (int i = 0; i < flightsPlans.Count; i++)
@@ -623,6 +658,7 @@ namespace FlightLib
             historialMeteo.Clear();
         }
 
+        // Evalúa si asignar una nueva velocidad a un vuelo provoca conflictos futuros respecto al resto (parámetros: indiceAvion, nuevaVelocidad, distanciaSeguridad; devuelve: bool)
         public bool HayConflictoConNuevaVelocidad(int indiceAvion, double nuevaVelocidad, double distanciaSeguridad)
         {
             FlightPlan planModificado = flightsPlans[indiceAvion].ClonarEnOrigen(nuevaVelocidad);
@@ -642,6 +678,7 @@ namespace FlightLib
             return false;
         }
 
+        // Comprueba si ya existe un plan de vuelo con el mismo indicativo y aerolínea (parámetros: id, company; devuelve: bool)
         public bool ExisteVuelo(string id, string company)
         {
             for (int i = 0; i < flightsPlans.Count; i++)
@@ -654,22 +691,25 @@ namespace FlightLib
             }
             return false;
         }
+
+        // Exporta un informe tabular con las modificaciones manuales de velocidad y datos de contacto de la aerolínea (parámetros: original, cambiado, db; no devuelve nada)
         public void EscribirCambiosVelocidad(List<FlightPlan> original, List<FlightPlan> cambiado, Database db)
         {
-            StreamWriter writer = new StreamWriter("CambiosVelocidad.txt");
-            writer.WriteLine("Cambios de velocidad realizados:");
-            writer.WriteLine("Vuelo\tCompañía\tEmail\tTelefono\tVelocidad Original\tVelocidad Nueva");
-            for (int i = 0; i < original.Count; i++)
+            using (StreamWriter writer = new StreamWriter("CambiosVelocidad.txt"))
             {
-                FlightPlan planOriginal = original[i];
-                FlightPlan planCambiado = cambiado[i];
-                (string telefono, string email) = db.AirlineTelEmail(planOriginal.GetCompany());
-                writer.WriteLine($"{planOriginal.GetId()}\t{planOriginal.GetCompany()}\t{email}\t{telefono}\t{planOriginal.GetVelocidadNominal()}\t{planCambiado.GetVelocidadNominal()}");
+                writer.WriteLine("Cambios de velocidad realizados:");
+                writer.WriteLine("Vuelo\tCompañía\tEmail\tTelefono\tVelocidad Original\tVelocidad Nueva");
+                for (int i = 0; i < original.Count; i++)
+                {
+                    FlightPlan planOriginal = original[i];
+                    FlightPlan planCambiado = cambiado[i];
+                    (string telefono, string email) = db.AirlineTelEmail(planOriginal.GetCompany());
+                    writer.WriteLine($"{planOriginal.GetId()}\t{planOriginal.GetCompany()}\t{email}\t{telefono}\t{planOriginal.GetVelocidadNominal()}\t{planCambiado.GetVelocidadNominal()}");
+                }
             }
-            writer.Flush();
-            writer.Close();
         }
 
+        // Consolida las velocidades actuales de todos los vuelos como sus nuevas velocidades nominales (sin parámetros; no devuelve nada)
         private void FijarVelocidadesActualesComoNominales()
         {
             for (int i = 0; i < flightsPlans.Count; i++)
@@ -678,6 +718,7 @@ namespace FlightLib
             }
         }
 
+        // Detecta si dos aeronaves vuelan en sentidos opuestos sobre la misma línea de trayectoria (parámetros: a, b, distanciaSeguridad; devuelve: bool)
         private bool EsConflictoFrontalPuro(FlightPlan a, FlightPlan b, double distanciaSeguridad)
         {
             double dxa = a.GetDestino().GetX() - a.GetCurrentPosition().GetX();
@@ -692,16 +733,23 @@ namespace FlightLib
             double uax = dxa / la, uay = dya / la;
             double ubx = dxb / lb, uby = dyb / lb;
 
-            // Sentidos opuestos (ángulo > ~162 grados)
             double prodEscalar = uax * ubx + uay * uby;
             if (prodEscalar > -0.95) return false;
 
-            // Distancia lateral entre las dos rectas de vuelo
             double rx = b.GetCurrentPosition().GetX() - a.GetCurrentPosition().GetX();
             double ry = b.GetCurrentPosition().GetY() - a.GetCurrentPosition().GetY();
             double distLateral = Math.Abs(rx * uay - ry * uax);
 
             return distLateral < distanciaSeguridad;
+        }
+
+        // Restaura las velocidades nominales de todos los planes al valor original del fichero antes de re-optimizar (sin parámetros; no devuelve nada)
+        public void RestaurarVelocidadesOriginales()
+        {
+            for (int i = 0; i < flightsPlans.Count; i++)
+            {
+                flightsPlans[i].RestaurarVelocidadOriginalArchivo();
+            }
         }
     }
 }

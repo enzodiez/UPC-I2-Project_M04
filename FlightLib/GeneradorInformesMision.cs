@@ -8,8 +8,8 @@ namespace FlightLib
 {
     public class GeneradorInformesMision
     {
-        // Genera y guarda en disco un informe técnico completo en formato texto legible (.txt) con vuelos, desvíos, meteorología y bitácora (parámetros: rutaArchivo, listaPlanes, planificador, securityDistance, cycleDuration; no devuelve nada)
-        public void ExportarInformeTexto(string rutaArchivo, FlightPlanList listaPlanes, PlanificadorTacticoMeteo planificador, double securityDistance, double cycleDuration)
+        // Genera y guarda en disco un informe técnico completo en formato texto legible (.txt) con vuelos, contactos de aerolínea, desvíos, meteorología y bitácora (parámetros: rutaArchivo, listaPlanes, planificador, securityDistance, cycleDuration, db; no devuelve nada)
+        public void ExportarInformeTexto(string rutaArchivo, FlightPlanList listaPlanes, PlanificadorTacticoMeteo planificador, double securityDistance, double cycleDuration, Database db = null)
         {
             StringBuilder sb = new StringBuilder();
             GestorMeteorologico meteo = listaPlanes.GetGestorMeteorologico();
@@ -67,12 +67,18 @@ namespace FlightLib
                 sumaRetrasoMin += Math.Max(0.0, retraso);
                 sumaDesvios += desvios;
 
+                (string telefono, string email) = ObtenerContactoAerolinea(db, fp.GetCompany());
+
                 sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
                     "Vuelo {0,-8} ({1,-12}) | Estado: {2,-10} | Vel.Nom/Act: {3:F0}/{4:F0} kts | Desvíos: {5} | Extra: +{6:F1} NM | Retraso: {7:F1} min",
                     fp.GetId(), fp.GetCompany(),
                     fp.EnDestino() ? "ATERRIZADO" : (fp.EstaEnDesvio() ? "EN DESVÍO" : "EN RUTA"),
                     fp.GetVelocidadNominal(), fp.GetVelocidad(),
                     desvios, extraKm, retraso));
+
+                sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                    "      Contacto Aerolínea: Tel: {0} | Email: {1}",
+                    telefono, email));
 
                 List<string> eventosVuelo = fp.GetHistorialEventosVuelo();
                 for (int e = 0; e < eventosVuelo.Count; e++)
@@ -112,19 +118,21 @@ namespace FlightLib
             File.WriteAllText(rutaArchivo, sb.ToString(), Encoding.UTF8);
         }
 
-        // Exporta una tabla CSV con las métricas numéricas de todos los vuelos para análisis en Excel (parámetros: rutaArchivo, listaPlanes; no devuelve nada)
-        public void ExportarMetricasCSV(string rutaArchivo, FlightPlanList listaPlanes)
+        // Exporta una tabla CSV con las métricas numéricas y datos de contacto de la aerolínea para análisis en Excel (parámetros: rutaArchivo, listaPlanes, db; no devuelve nada)
+        public void ExportarMetricasCSV(string rutaArchivo, FlightPlanList listaPlanes, Database db = null)
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("ID,Compania,Estado,VelNominal,VelActual,DistanciaRecorrida,DistanciaExtraDesvio,TiempoVoladoMin,RetrasoMin,NumeroDesvios");
+            sb.AppendLine("ID,Compania,Telefono,Email,Estado,VelNominal,VelActual,DistanciaRecorrida,DistanciaExtraDesvio,TiempoVoladoMin,RetrasoMin,NumeroDesvios");
 
             for (int i = 0; i < listaPlanes.GetIndex(); i++)
             {
                 FlightPlan fp = listaPlanes.GetFlightPlan(i);
                 string estado = fp.EnDestino() ? "ATERRIZADO" : (fp.EstaEnDesvio() ? "EN_DESVIO" : "EN_RUTA");
+                (string telefono, string email) = ObtenerContactoAerolinea(db, fp.GetCompany());
+
                 sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
-                    "{0},{1},{2},{3:F1},{4:F1},{5:F2},{6:F2},{7:F2},{8:F2},{9}",
-                    fp.GetId(), fp.GetCompany(), estado,
+                    "{0},{1},{2},{3},{4},{5:F1},{6:F1},{7:F2},{8:F2},{9:F2},{10:F2},{11}",
+                    fp.GetId(), fp.GetCompany(), telefono, email, estado,
                     fp.GetVelocidadNominal(), fp.GetVelocidad(),
                     fp.GetDistanciaRealRecorrida(), fp.GetDistanciaExtraDesvio(),
                     fp.GetTiempoRealVolado(), fp.GetRetrasoAcumuladoMinutos(),
@@ -132,6 +140,27 @@ namespace FlightLib
             }
 
             File.WriteAllText(rutaArchivo, sb.ToString(), Encoding.UTF8);
+        }
+
+        // Consulta el teléfono y correo electrónico de una aerolínea en la base de datos devolviendo valores por defecto si no está registrada (parámetros: db, compania; devuelve: tupla (string, string))
+        private (string, string) ObtenerContactoAerolinea(Database db, string compania)
+        {
+            if (db == null || string.IsNullOrWhiteSpace(compania))
+            {
+                return ("No registrado", "No registrado");
+            }
+
+            try
+            {
+                (string tel, string mail) = db.AirlineTelEmail(compania);
+                string telFinal = string.IsNullOrWhiteSpace(tel) ? "No registrado" : tel;
+                string mailFinal = string.IsNullOrWhiteSpace(mail) ? "No registrado" : mail;
+                return (telFinal, mailFinal);
+            }
+            catch (Exception)
+            {
+                return ("No disponible", "No disponible");
+            }
         }
     }
 }

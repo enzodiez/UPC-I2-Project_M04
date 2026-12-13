@@ -13,10 +13,10 @@ namespace SimulatorInterface
 {
     public partial class ClickedData : Form
     {
-        FlightPlan avionSeleccionado; //Propiedad para almacenar el avión seleccionado que antes se ponia en rojo
+        FlightPlan avionSeleccionado;
         Database db;
 
-        // Constructor: guarda el avión seleccionado para mostrar sus datos
+        // Inicializa el formulario de detalle de aeronave recibiendo el plan de vuelo seleccionado (parámetros: avionSel; no devuelve nada)
         public ClickedData(FlightPlan avionSel)
         {
             InitializeComponent();
@@ -24,8 +24,7 @@ namespace SimulatorInterface
             db = new Database("usuarios.db");
         }
 
-        
-        // Configura el aspecto de la tabla y rellena los datos del vuelo al cargar el formulario
+        // Configura el aspecto de la tabla y rellena los datos del vuelo y contacto de su aerolínea al cargar el formulario (parámetros: sender, e; no devuelve nada)
         private void ClickedData_Load(object sender, EventArgs e)
         {
             fpView.ReadOnly = true;
@@ -47,22 +46,20 @@ namespace SimulatorInterface
             fpView.Columns[5].HeaderText = "Current Position";
             fpView.Columns[6].HeaderText = "Destination";
 
-            // Ajusta columnas y filas al tamaño de la tabla y centra el texto
             fpView.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             fpView.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
             fpView.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             fpView.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
 
-            // Rellenamos la fila con los datos del avión seleccionado
             if (avionSeleccionado != null)
             {
                 string telefono = "N/A";
                 string email = "N/A";
                 try
                 {
-                    db.Open();  
+                    db.Open();
                     var datos = db.AirlineTelEmail(avionSeleccionado.GetCompany());
-                    db.Close(); 
+                    db.Close();
                     if (!string.IsNullOrWhiteSpace(datos.Item1)) telefono = datos.Item1;
                     if (!string.IsNullOrWhiteSpace(datos.Item2)) email = datos.Item2;
                 }
@@ -82,10 +79,10 @@ namespace SimulatorInterface
                 fpView.Rows[0].Cells[6].Value = String.Format("X: {0}, Y: {1}", Math.Round(avionSeleccionado.GetDestino().GetX(), 2), Math.Round(avionSeleccionado.GetDestino().GetY(), 2));
             }
 
-            // Quita el sombreado azul inicial de la primera celda
             fpView.ClearSelection();
         }
 
+        // Cierra la ventana emergente de información detallada del vuelo (parámetros: sender, e; no devuelve nada)
         private void returnBut_Click(object sender, EventArgs e)
         {
             Close();

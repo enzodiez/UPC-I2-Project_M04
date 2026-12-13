@@ -8,28 +8,42 @@ namespace FlightLib
 {
     public class Position
     {
-        double x; // coordenada X (2D)
-        double y; // coordenada Y (2D)
+        double x; // Coordenada X en el espacio aéreo 2D
+        double y; // Coordenada Y en el espacio aéreo 2D
 
+        // Construye una nueva posición bidimensional con sus coordenadas iniciales (parámetros: x, y; no devuelve nada)
         public Position(double x, double y)
         {
             this.x = x;
             this.y = y;
         }
 
+        // Devuelve el valor actual de la coordenada X (sin parámetros; devuelve: double)
         public double GetX()
-        // getter del atributo x
-        { return x; }
+        {
+            return x;
+        }
+
+        // Actualiza el valor de la coordenada X (parámetros: x; no devuelve nada)
         public void SetX(double x)
-        { this.x = x; }
+        {
+            this.x = x;
+        }
+
+        // Devuelve el valor actual de la coordenada Y (sin parámetros; devuelve: double)
         public double GetY()
-        // getter del atributo y
-        { return y; }
+        {
+            return y;
+        }
+
+        // Actualiza el valor de la coordenada Y (parámetros: y; no devuelve nada)
         public void SetY(double y)
-        { this.y = y; }
-        
+        {
+            this.y = y;
+        }
+
+        // Calcula la distancia euclídea entre esta posición y otra posición destino (parámetros: b; devuelve: double)
         public double Distancia(Position b)
-        // retorna la distancia entre los dos Postion
         {
             double resultado = Math.Sqrt((x - b.x) * (x - b.x) + (y - b.y) * (y - b.y));
             return resultado;

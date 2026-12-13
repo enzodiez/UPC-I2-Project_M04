@@ -15,12 +15,13 @@ namespace FlightLib
             this.velocidadTramo = velocidadTramo;
         }
 
-        // Getters
+        // Devuelve las coordenadas 2D del waypoint táctico (sin parámetros; devuelve: Position)
         public Position GetPunto()
         {
             return this.punto;
         }
 
+        // Devuelve la velocidad asignada para volar hacia este waypoint (sin parámetros; devuelve: double)
         public double GetVelocidadTramo()
         {
             return this.velocidadTramo;
@@ -36,15 +37,22 @@ namespace FlightLib
         // Reconstruye un waypoint táctico a partir de su representación serializada X:Y:VEL (parámetros: texto; devuelve: WaypointTactico)
         public static WaypointTactico Deserializar(string texto)
         {
-            string[] partes = texto.Split(':');
-            if (partes.Length != 3)
+            try
+            {
+                string[] partes = texto.Split(':');
+                if (partes.Length != 3)
+                {
+                    return null;
+                }
+                double x = Convert.ToDouble(partes[0], CultureInfo.InvariantCulture);
+                double y = Convert.ToDouble(partes[1], CultureInfo.InvariantCulture);
+                double vel = Convert.ToDouble(partes[2], CultureInfo.InvariantCulture);
+                return new WaypointTactico(x, y, vel);
+            }
+            catch (Exception)
             {
                 return null;
             }
-            double x = Convert.ToDouble(partes[0], CultureInfo.InvariantCulture);
-            double y = Convert.ToDouble(partes[1], CultureInfo.InvariantCulture);
-            double vel = Convert.ToDouble(partes[2], CultureInfo.InvariantCulture);
-            return new WaypointTactico(x, y, vel);
         }
     }
 }

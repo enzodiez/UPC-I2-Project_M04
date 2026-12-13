@@ -25,6 +25,7 @@ namespace FlightLib
             public double Radio;
             public double TiempoPaso;
 
+            // Construye un círculo de cobertura de la envolvente meteorológica (parámetros: x, y, radio, tiempoPaso; no devuelve nada)
             public CirculoEnvolvente(double x, double y, double radio, double tiempoPaso)
             {
                 this.X = x;
@@ -34,6 +35,7 @@ namespace FlightLib
             }
         }
 
+        // Construye un fenómeno meteorológico dinámico con posición, vector de viento, radio máximo y ciclo de vida (parámetros: id, tipo, x, y, vx, vy, radioMaximo, duracionTotalCiclos; no devuelve nada)
         public FenomenoMeteo(string id, string tipo, double x, double y, double vx, double vy, double radioMaximo, int duracionTotalCiclos)
         {
             this.id = id;
@@ -49,19 +51,40 @@ namespace FlightLib
             this.intensidad = 0.30;
         }
 
-        // Getters
+        // Devuelve el identificador único del fenómeno meteorológico (sin parámetros; devuelve: string)
         public string GetId() { return this.id; }
+
+        // Devuelve el tipo de fenómeno: TORMENTA, TORNADO o NIEBLA (sin parámetros; devuelve: string)
         public string GetTipo() { return this.tipo; }
+
+        // Devuelve la posición actual del centro del fenómeno (sin parámetros; devuelve: Position)
         public Position GetPosicion() { return this.posicion; }
+
+        // Devuelve la componente X de la velocidad de desplazamiento del fenómeno (sin parámetros; devuelve: double)
         public double GetVx() { return this.vx; }
+
+        // Devuelve la componente Y de la velocidad de desplazamiento del fenómeno (sin parámetros; devuelve: double)
         public double GetVy() { return this.vy; }
+
+        // Devuelve el radio efectivo actual del fenómeno (sin parámetros; devuelve: double)
         public double GetRadioActual() { return this.radioActual; }
+
+        // Devuelve el radio máximo que puede alcanzar en fase de madurez (sin parámetros; devuelve: double)
         public double GetRadioMaximo() { return this.radioMaximo; }
+
+        // Devuelve la intensidad normalizada entre 0.0 y 1.0 (sin parámetros; devuelve: double)
         public double GetIntensidad() { return this.intensidad; }
+
+        // Devuelve el número de ciclos transcurridos desde su aparición (sin parámetros; devuelve: int)
         public int GetCicloActual() { return this.cicloActual; }
+
+        // Devuelve la duración total de vida del fenómeno en ciclos (sin parámetros; devuelve: int)
         public int GetDuracionTotal() { return this.duracionTotalCiclos; }
+
+        // Devuelve la fase evolutiva actual: FORMACION, MADUREZ, DISIPACION o FINALIZADO (sin parámetros; devuelve: string)
         public string GetFase() { return this.fase; }
 
+        // Restaura manualmente el estado evolutivo interno del fenómeno al cargar una simulación (parámetros: cicloActual, radioActual, intensidad, fase; no devuelve nada)
         public void RestaurarEstado(int cicloActual, double radioActual, double intensidad, string fase)
         {
             this.cicloActual = cicloActual;
@@ -70,11 +93,13 @@ namespace FlightLib
             this.fase = fase;
         }
 
+        // Indica si el fenómeno ya ha completado su ciclo de vida (sin parámetros; devuelve: bool)
         public bool EstaFinalizado()
         {
             return this.fase == "FINALIZADO";
         }
 
+        // Devuelve el factor de reducción de velocidad que aplica el fenómeno si se atraviesa (sin parámetros; devuelve: double)
         public double ObtenerFactorPenalizacionVelocidad()
         {
             if (this.tipo == "TORNADO") return 0.45;
@@ -82,16 +107,19 @@ namespace FlightLib
             return 0.80; // NIEBLA
         }
 
+        // Indica si el fenómeno constituye una zona estrictamente prohibida para el vuelo (sin parámetros; devuelve: bool)
         public bool EsZonaProhibida()
         {
             return this.tipo == "TORMENTA" || this.tipo == "TORNADO";
         }
 
+        // Indica si el fenómeno es evitable de forma opcional según el coste de desvío (sin parámetros; devuelve: bool)
         public bool EsEvitableOpcional()
         {
             return this.tipo == "NIEBLA";
         }
 
+        // Avanza un ciclo la posición, deriva del viento, radio e intensidad del fenómeno (parámetros: duracionCiclo, rng; no devuelve nada)
         public void EvolucionarCiclo(double duracionCiclo, Random rng)
         {
             if (this.fase == "FINALIZADO")
@@ -142,11 +170,13 @@ namespace FlightLib
             }
         }
 
+        // Estima la posición futura del centro del fenómeno transcurrido un tiempo t (parámetros: t; devuelve: Position)
         public Position PosicionFutura(double t)
         {
             return new Position(this.posicion.GetX() + this.vx * t, this.posicion.GetY() + this.vy * t);
         }
 
+        // Estima el radio futuro del fenómeno tras un intervalo t según su fase evolutiva (parámetros: t, duracionCiclo; devuelve: double)
         public double RadioFuturo(double t, double duracionCiclo)
         {
             if (duracionCiclo <= 0) return this.radioActual;
@@ -170,6 +200,7 @@ namespace FlightLib
             return Math.Max(0.0, this.radioMaximo * factorDisip);
         }
 
+        // Comprueba si el segmento rectilíneo entre p1 y p2 invade el área actual del fenómeno más un margen (parámetros: p1, p2, margenExtra; devuelve: bool)
         public bool SegmentoIntersecta(Position p1, Position p2, double margenExtra)
         {
             if (this.fase == "FINALIZADO") return false;
@@ -190,8 +221,7 @@ namespace FlightLib
             return dist < (this.radioActual + margenExtra);
         }
 
-        // Precalcula la envolvente de alcance máximo en 'kPasos' pasos de reloj usando velocidad del viento,
-        // variación máxima de orientación por paso y evolución del tamaño según fase.
+        // Precalcula la envolvente de alcance máximo en kPasos pasos de reloj considerando deriva y giro máximo (parámetros: kPasos, duracionCiclo; devuelve: List<CirculoEnvolvente>)
         public List<CirculoEnvolvente> CalcularEnvolventePeorCaso(int kPasos, double duracionCiclo)
         {
             List<CirculoEnvolvente> envolvente = new List<CirculoEnvolvente>();
@@ -217,7 +247,6 @@ namespace FlightLib
                 double rk = (k == 0) ? this.radioActual : RadioFuturo(t, duracionCiclo);
                 if (this.fase == "DISIPACION")
                 {
-                    // En disipación tomamos como cota superior el tamaño más grande que tiene actualmente
                     rk = Math.Max(rk, this.radioActual);
                 }
 
@@ -233,6 +262,7 @@ namespace FlightLib
             return envolvente;
         }
 
+        // Serializa todos los atributos del fenómeno en una línea separada por punto y coma (sin parámetros; devuelve: string)
         public string Serializar()
         {
             return string.Format(CultureInfo.InvariantCulture,
@@ -242,6 +272,7 @@ namespace FlightLib
                 this.intensidad, this.cicloActual, this.duracionTotalCiclos, this.fase);
         }
 
+        // Crea una copia independiente exacta del fenómeno meteorológico (sin parámetros; devuelve: FenomenoMeteo)
         public FenomenoMeteo Clonar()
         {
             FenomenoMeteo copia = new FenomenoMeteo(this.id, this.tipo,

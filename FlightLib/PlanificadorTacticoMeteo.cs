@@ -12,6 +12,7 @@ namespace FlightLib
         const int HORIZONTE_PASOS_K = 4;
         const int MAX_ITERACIONES_BUCLE = 10;
 
+        // Inicializa el planificador táctico autónomo y su bitácora de decisiones ATC (sin parámetros; no devuelve nada)
         public PlanificadorTacticoMeteo()
         {
             this.bitacoraDecisiones = new List<string>();
@@ -19,10 +20,16 @@ namespace FlightLib
             this.conflictosEvitadosEnDesvio = 0;
         }
 
+        // Devuelve el historial cronológico de decisiones tácticas adoptadas (sin parámetros; devuelve: List<string>)
         public List<string> GetBitacoraDecisiones() { return this.bitacoraDecisiones; }
+
+        // Devuelve el número total de replanificaciones de ruta ejecutadas (sin parámetros; devuelve: int)
         public int GetTotalReplanificaciones() { return this.totalReplanificaciones; }
+
+        // Devuelve el contador de conflictos aéreos evitados mediante maniobras tácticas (sin parámetros; devuelve: int)
         public int GetConflictosEvitadosEnDesvio() { return this.conflictosEvitadosEnDesvio; }
 
+        // Reinicia los contadores y limpia la bitácora de decisiones tácticas (sin parámetros; no devuelve nada)
         public void Reiniciar()
         {
             this.bitacoraDecisiones.Clear();
@@ -30,6 +37,7 @@ namespace FlightLib
             this.conflictosEvitadosEnDesvio = 0;
         }
 
+        // Ejecuta un ciclo completo de actualización meteorológica, cálculo de envolventes, desvíos y desconflictivación aérea (parámetros: listaPlanes, distanciaSeguridad, duracionCiclo, anchoMapa, altoMapa; devuelve: List<string>)
         public List<string> EjecutarCicloAutonomo(FlightPlanList listaPlanes, double distanciaSeguridad, double duracionCiclo, double anchoMapa, double altoMapa)
         {
             List<string> eventosCiclo = new List<string>();
@@ -48,9 +56,6 @@ namespace FlightLib
 
             double distSepObjetivo = distanciaSeguridad * 1.05;
 
-            // =========================================================================
-            // CASO 1: NO HAY FENÓMENOS METEOROLÓGICOS ACTIVOS
-            // =========================================================================
             if (fenomenos == null || fenomenos.Count == 0)
             {
                 for (int i = 0; i < n; i++)
@@ -71,9 +76,6 @@ namespace FlightLib
                 return eventosCiclo;
             }
 
-            // =========================================================================
-            // CASO 2: HAY FENÓMENOS METEOROLÓGICOS ACTIVOS
-            // =========================================================================
             Dictionary<string, List<FenomenoMeteo.CirculoEnvolvente>> envolventes = new Dictionary<string, List<FenomenoMeteo.CirculoEnvolvente>>();
             for (int f = 0; f < fenomenos.Count; f++)
             {
@@ -98,7 +100,6 @@ namespace FlightLib
                     List<FenomenoMeteo> invasoresRecta = ObtenerFenomenosQueInvadenTrayectoria(
                         avion, avion.GetCurrentPosition(), avion.GetDestino(), fenomenos, envolventes);
 
-                    // Retorno a ruta directa tanto para desvíos meteo como para virajes frontales de tráfico
                     if (avion.EstaEnDesvio() && invasoresRecta.Count == 0)
                     {
                         FlightPlan testDirecto = avion.ClonarCompleto();
@@ -151,6 +152,7 @@ namespace FlightLib
             return eventosCiclo;
         }
 
+        // Compara la ruta candidata por punto medio frente a borde exterior y selecciona la opción libre de meteorología y conflictos (parámetros: listaPlanes, indiceAvion, baseAvion, wpsMedio, wpsBorde, fenomenosAEvaluar, duracionCiclo, distSep; devuelve: List<WaypointTactico>)
         private List<WaypointTactico> ElegirMejorPropuestaWaypoints(
             FlightPlanList listaPlanes, int indiceAvion, FlightPlan baseAvion,
             List<WaypointTactico> wpsMedio, List<WaypointTactico> wpsBorde,
@@ -169,19 +171,16 @@ namespace FlightLib
             bool bordeEntraMeteo = TrayectoriaEntraEnFenomenos(candBorde, fenomenosAEvaluar, duracionCiclo, 6.0);
             bool bordeConflicto = TieneConflictoConAlguno(listaPlanes, indiceAvion, candBorde, distSep);
 
-            // Si el punto medio ya es limpio de meteo y conflictos, lo preferimos por menor desvío
             if (!medioEntraMeteo && !medioConflicto)
             {
                 return wpsMedio;
             }
 
-            // Si el borde exterior evita entrar en el fenómeno cuando el punto medio sí entraba, elegimos el borde exterior
             if (medioEntraMeteo && !bordeEntraMeteo)
             {
                 return wpsBorde;
             }
 
-            // Si ambos evitan o ambos tocan, elegimos el que no tenga conflictos aéreos (o el punto medio por defecto)
             if (medioConflicto && !bordeConflicto)
             {
                 return wpsBorde;
@@ -190,6 +189,7 @@ namespace FlightLib
             return wpsMedio;
         }
 
+        // Calcula, valida y aplica una ruta de desvío meteorológico para un vuelo garantizando separación aérea (parámetros: listaPlanes, indiceAvion, fenomenosAEvaluar, envolventes, matrizConflictos, distSep, duracionCiclo, anchoMapa, altoMapa, eventosCiclo; devuelve: bool)
         private bool CalcularYValidarDesvioMeteoParaAvion(
             FlightPlanList listaPlanes, int indiceAvion,
             List<FenomenoMeteo> fenomenosAEvaluar,
@@ -200,8 +200,6 @@ namespace FlightLib
             Position origen = avion.GetCurrentPosition();
             Position destino = avion.GetDestino();
 
-            // 1) Comprobamos si ir directo al destino (o mantener la ruta actual) es completamente seguro
-            //    incluyendo el margen de giro errático del fenómeno (p.ej. si el fenómeno va detrás persiguiendo pero sin alcanzar)
             FlightPlan candDirecto = avion.ClonarCompleto();
             candDirecto.LimpiarDesvioYRetornarRutaDirecta("Test directo");
             if (!TrayectoriaEntraEnFenomenos(candDirecto, fenomenosAEvaluar, duracionCiclo, 10.0) &&
@@ -324,8 +322,7 @@ namespace FlightLib
             return true;
         }
 
-        // Comprueba dinámicamente si la trayectoria de 'candidato' llega a coincidir con alguno de los fenómenos,
-        // añadiendo holgura por posible giro aleatorio del fenómeno (especialmente en tornados)
+        // Simula paso a paso la trayectoria futura de un plan candidato para verificar si penetra en algún fenómeno prohibido (parámetros: candidato, fenomenos, duracionCiclo, margenBase; devuelve: bool)
         private bool TrayectoriaEntraEnFenomenos(FlightPlan candidato, List<FenomenoMeteo> fenomenos, double duracionCiclo, double margenBase)
         {
             double tTotal = candidato.TiempoRestante();
@@ -357,9 +354,7 @@ namespace FlightLib
             return false;
         }
 
-        // Parte el área de la envolvente por la recta Avión->Destino, elige el lado de menor área y devuelve:
-        // - usarBordeExterior == false: el punto medio de la perpendicular (0.5 * E_s)
-        // - usarBordeExterior == true: el punto en el borde exterior del área que más lo aleja del centro del fenómeno (E_s + margen)
+        // Calcula un waypoint lateral en el lado de menor cobertura de la envolvente meteorológica (parámetros: origen, destino, fen, env, usarBordeExterior, anchoMapa, altoMapa; devuelve: Position)
         private Position ProponerWaypointSubarea(
             Position origen, Position destino, FenomenoMeteo fen,
             List<FenomenoMeteo.CirculoEnvolvente> env, bool usarBordeExterior, double anchoMapa, double altoMapa)
@@ -371,7 +366,7 @@ namespace FlightLib
 
             double ux = dx / len;
             double uy = dy / len;
-            double nx = -uy; // Lado +1
+            double nx = -uy;
             double ny = ux;
 
             double areaPositiva = 0.0;
@@ -443,6 +438,7 @@ namespace FlightLib
             return wp;
         }
 
+        // Resuelve los conflictos aéreos de un vuelo primero mediante velocidades y, si son frontales, aplicando viraje a la derecha (parámetros: listaPlanes, indiceAvion, matrizConflictos, distSep, anchoMapa, altoMapa, eventosCiclo; devuelve: bool)
         private bool ResolverConflictosDeAvion(
             FlightPlanList listaPlanes, int indiceAvion, bool[,] matrizConflictos,
             double distSep, double anchoMapa, double altoMapa, List<string> eventosCiclo)
@@ -500,6 +496,7 @@ namespace FlightLib
             return algunCambio;
         }
 
+        // Resuelve todos los conflictos activos entre aeronaves combinando ajuste de velocidades y virajes frontales (parámetros: listaPlanes, distSep, anchoMapa, altoMapa, eventosCiclo; no devuelve nada)
         private void ResolverTodosConflictosAereos(
             FlightPlanList listaPlanes, double distSep, double anchoMapa, double altoMapa, List<string> eventosCiclo)
         {
@@ -524,6 +521,7 @@ namespace FlightLib
             }
         }
 
+        // Filtra los fenómenos meteorológicos cuyas envolventes invaden el segmento rectilíneo del vuelo (parámetros: avion, p1, p2, fenomenos, envolventes; devuelve: List<FenomenoMeteo>)
         private List<FenomenoMeteo> ObtenerFenomenosQueInvadenTrayectoria(
             FlightPlan avion, Position p1, Position p2, List<FenomenoMeteo> fenomenos,
             Dictionary<string, List<FenomenoMeteo.CirculoEnvolvente>> envolventes)
@@ -542,6 +540,7 @@ namespace FlightLib
             return invasores;
         }
 
+        // Determina si el segmento p1-p2 corta alguno de los círculos de una envolvente dentro del horizonte de llegada (parámetros: avion, p1, p2, envolvente; devuelve: bool)
         private bool SegmentoCortaEnvolventeEnHorizonte(
             FlightPlan avion, Position p1, Position p2, List<FenomenoMeteo.CirculoEnvolvente> envolvente)
         {
@@ -582,6 +581,7 @@ namespace FlightLib
             return false;
         }
 
+        // Combina los fenómenos detectados en la recta con aquellos que el avión ya estaba rodeando (parámetros: avion, invasoresRecta, todosFenomenos; devuelve: List<FenomenoMeteo>)
         private List<FenomenoMeteo> CombinarConTrackeados(FlightPlan avion, List<FenomenoMeteo> invasoresRecta, List<FenomenoMeteo> todosFenomenos)
         {
             List<FenomenoMeteo> resultado = new List<FenomenoMeteo>(invasoresRecta);
@@ -613,6 +613,7 @@ namespace FlightLib
             return resultado;
         }
 
+        // Comprueba si los waypoints propuestos coinciden con la ruta activa actual del avión (parámetros: avion, nuevosWps; devuelve: bool)
         private bool EsMismaRutaActual(FlightPlan avion, List<WaypointTactico> nuevosWps)
         {
             List<Position> actual = avion.ObtenerPolilineaFutura();
@@ -628,6 +629,7 @@ namespace FlightLib
             return true;
         }
 
+        // Comprueba si un plan candidato entra en conflicto futuro con algún otro vuelo de la lista (parámetros: listaPlanes, indiceExcluido, candidato, distSeg; devuelve: bool)
         private bool TieneConflictoConAlguno(FlightPlanList listaPlanes, int indiceExcluido, FlightPlan candidato, double distSeg)
         {
             for (int j = 0; j < listaPlanes.GetIndex(); j++)
@@ -642,6 +644,7 @@ namespace FlightLib
             return false;
         }
 
+        // Indica si una fila concreta de la matriz de conflictos tiene al menos una arista activa (parámetros: matriz, fila; devuelve: bool)
         private bool FilaTieneConflictos(bool[,] matriz, int fila)
         {
             int n = matriz.GetLength(0);
@@ -652,6 +655,7 @@ namespace FlightLib
             return false;
         }
 
+        // Indica si queda algún conflicto sin resolver en toda la matriz de adyacencia (parámetros: matriz; devuelve: bool)
         private bool MatrizTieneConflictos(bool[,] matriz)
         {
             int n = matriz.GetLength(0);
@@ -665,6 +669,7 @@ namespace FlightLib
             return false;
         }
 
+        // Calcula la longitud geométrica total de la polilínea futura de un vuelo hasta su destino (parámetros: avion; devuelve: double)
         private double CalcularLongitudPolilinea(FlightPlan avion)
         {
             List<Position> puntos = avion.ObtenerPolilineaFutura();

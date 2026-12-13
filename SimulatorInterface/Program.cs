@@ -8,19 +8,15 @@ namespace SimulatorInterface
 {
     internal static class Program
     {
-        /// <summary>
-        /// The main entry point for the application.
-        /// </summary>
+        // Punto de entrada principal de la aplicación: ejecuta el login y abre el simulador si la autenticación es válida (sin parámetros; no devuelve nada)
         [STAThread]
         static void Main()
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            // Primero mostramos el login
             LoginForm login = new LoginForm();
             Application.Run(login);
 
-            // Solo abrimos el simulador si el login ha sido correcto
             if (login.IsLoginCorrect())
             {
                 Application.Run(new MainInterface());

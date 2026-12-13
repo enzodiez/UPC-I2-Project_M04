@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -18,9 +19,8 @@ namespace SimulatorInterface
         double securityDistance;
         double cycleDuration;
         List<PictureBox> aircraftsPics = new List<PictureBox>();
-        Image planeImage = Image.FromFile("plane.png");
-        
-        // Tamaño del plano lógico (las coordenadas reales de los aviones irán dentro de este rango)
+        Image planeImage;
+
         const double VirtualWidth = 1500;
         const double VirtualHeight = 1000;
         string ultimoAvisoConflicto = "";
@@ -34,26 +34,39 @@ namespace SimulatorInterface
         double clicDerechoWorldY;
         private int avionhover = -1;
 
+        // Inicializa la interfaz principal del radar y carga el recurso gráfico de aeronave (sin parámetros; no devuelve nada)
         public MainInterface()
         {
             InitializeComponent();
+            if (File.Exists("plane.png"))
+            {
+                planeImage = Image.FromFile("plane.png");
+            }
+            else
+            {
+                Bitmap fallback = new Bitmap(24, 24);
+                using (Graphics g = Graphics.FromImage(fallback))
+                {
+                    g.Clear(Color.Transparent);
+                    g.FillPolygon(Brushes.Cyan, new Point[] { new Point(12, 2), new Point(22, 22), new Point(12, 17), new Point(2, 22) });
+                }
+                planeImage = fallback;
+            }
         }
 
+        // Maximiza la ventana principal, deshabilita los controles hasta iniciar simulación y suscribe eventos de dibujo (parámetros: sender, e; no devuelve nada)
         private void MainInterface_Load(object sender, EventArgs e)
         {
             this.WindowState = FormWindowState.Maximized;
-
-            // Deshabilitamos los controles hasta que la simulación se inicie formalmente
             HabilitarBotonesSimulacion(false);
 
             panel1.Paint += panel1_Paint;
             panel1.Resize += panel1_Resize;
         }
 
-        // Convierte una coordenada del plano virtual a píxeles en pantalla
+        // Convierte coordenadas lógicas del espacio aéreo virtual en píxeles de pantalla del panel radar (parámetros: worldX, worldY; devuelve: Point)
         private Point WorldToScreen(double worldX, double worldY)
         {
-            // Evitamos división por cero si el panel no se ha renderizado aún
             if (panel1.Width == 0 || panel1.Height == 0) return new Point(0, 0);
 
             int screenX = Convert.ToInt32((worldX / VirtualWidth) * panel1.Width);
@@ -61,7 +74,7 @@ namespace SimulatorInterface
             return new Point(screenX, screenY);
         }
 
-        // Convierte píxeles de pantalla en coordenadas del plano virtual
+        // Convierte píxeles de pantalla del panel radar en coordenadas lógicas del espacio aéreo virtual (parámetros: screenX, screenY; devuelve: PointF)
         private PointF ScreenToWorld(int screenX, int screenY)
         {
             if (panel1.Width == 0 || panel1.Height == 0) return new PointF(0, 0);
@@ -70,14 +83,14 @@ namespace SimulatorInterface
             return new PointF(worldX, worldY);
         }
 
-        // Escala distancias horizontales
+        // Escala una distancia lógica horizontal a píxeles según el ancho actual del panel (parámetros: distance; devuelve: float)
         private float ScaleDistanceX(double distance)
         {
             if (panel1.Width == 0) return (float)distance;
             return (float)((distance / VirtualWidth) * panel1.Width);
         }
 
-        // Escala distancias verticales
+        // Escala una distancia lógica vertical a píxeles según el alto actual del panel (parámetros: distance; devuelve: float)
         private float ScaleDistanceY(double distance)
         {
             if (panel1.Height == 0) return (float)distance;
@@ -88,6 +101,7 @@ namespace SimulatorInterface
         // OPCIONES DEL MENÚ SUPERIOR (CARGA DE DATOS)
         // =======================================================
 
+        // Abre el diálogo de carga de vuelos o simulaciones guardadas y actualiza los iconos del radar (parámetros: sender, e; no devuelve nada)
         private void addANewFlightPlanToolStripMenuItem_Click(object sender, EventArgs e)
         {
             bool estabaAutomatico = relojAuto.Enabled;
@@ -103,7 +117,7 @@ namespace SimulatorInterface
                 securityDistance = form.DameDistanciaCargada();
                 cycleDuration = form.DameCicloCargado();
 
-                for (int i=0; i<aircraftsPics.Count; i++)
+                for (int i = 0; i < aircraftsPics.Count; i++)
                 {
                     panel1.Controls.Remove(aircraftsPics[i]);
                     aircraftsPics[i].Dispose();
@@ -111,7 +125,6 @@ namespace SimulatorInterface
 
                 aircraftsPics.Clear();
 
-                // Crear los iconos de los vuelos cargados
                 for (int i = 0; i < listaPlanes.GetIndex(); i++)
                 {
                     CrearIconoAvion(i, listaPlanes.GetFlightPlan(i));
@@ -121,17 +134,15 @@ namespace SimulatorInterface
                 HabilitarBotonesSimulacion(true);
                 ActualizarPosicionAviones();
             }
-
             else
             {
-                // Funcionamiento original: añadir nuevos aviones
                 int vuelosDespues = listaPlanes.GetIndex();
 
-                if (vuelosDespues>vuelosAntes)
+                if (vuelosDespues > vuelosAntes)
                 {
-                    for (int i=vuelosAntes; i<vuelosDespues; i++)
+                    for (int i = vuelosAntes; i < vuelosDespues; i++)
                     {
-                        CrearIconoAvion(i,listaPlanes.GetFlightPlan(i));
+                        CrearIconoAvion(i, listaPlanes.GetFlightPlan(i));
                     }
                     panel1.Invalidate();
                     VerificarConflictosFuturos();
@@ -147,6 +158,7 @@ namespace SimulatorInterface
             RegenerarCapaEstelasCompleta();
         }
 
+        // Abre el formulario para configurar la distancia mínima de separación y la duración de ciclo (parámetros: sender, e; no devuelve nada)
         private void addSecurityDistanceAndCycleDurationToolStripMenuItem_Click(object sender, EventArgs e)
         {
             SecurityCiclesInterface form = new SecurityCiclesInterface();
@@ -156,11 +168,14 @@ namespace SimulatorInterface
             {
                 securityDistance = form.DameSecurityDistance();
                 cycleDuration = form.DameCycleDuration();
+                listaPlanes.RestaurarVelocidadesOriginales();
                 panel1.Invalidate();
                 MessageBox.Show("Security distance and cycle duration have been set.");
                 VerificarConflictosFuturos();
             }
         }
+
+        // Valida los parámetros de simulación, predice conflictos iniciales y habilita los controles de vuelo (parámetros: sender, e; no devuelve nada)
         private void startSimulationToolStripMenuItem_Click(object sender, EventArgs e)
         {
             if (listaPlanes.GetIndex() == 0)
@@ -189,7 +204,6 @@ namespace SimulatorInterface
                     }
                 }
 
-                // Se han superado las validaciones: desbloqueamos los controles
                 HabilitarBotonesSimulacion(true);
 
                 AlarmaConflictos();
@@ -197,11 +211,16 @@ namespace SimulatorInterface
             }
         }
 
+        // Carga tres vuelos de prueba predefinidos en el mapa radar evitando duplicados (parámetros: sender, e; no devuelve nada)
         private void testerToolStripMenuItem_Click_1(object sender, EventArgs e)
         {
-            AgregarVueloAlMapa(new FlightPlan("TEST1", "AIRLINE1", 100, 100, 900, 900, 100));
-            AgregarVueloAlMapa(new FlightPlan("TEST2", "AIRLINE2", 100, 900, 900, 100, 100));
-            AgregarVueloAlMapa(new FlightPlan("TEST3", "AIRLINE3", 700, 900, 700, 100, 100));
+            if (!listaPlanes.ExisteVuelo("TEST1", "AIRLINE1"))
+                AgregarVueloAlMapa(new FlightPlan("TEST1", "AIRLINE1", 100, 100, 900, 900, 100));
+            if (!listaPlanes.ExisteVuelo("TEST2", "AIRLINE2"))
+                AgregarVueloAlMapa(new FlightPlan("TEST2", "AIRLINE2", 100, 900, 900, 100, 100));
+            if (!listaPlanes.ExisteVuelo("TEST3", "AIRLINE3"))
+                AgregarVueloAlMapa(new FlightPlan("TEST3", "AIRLINE3", 700, 900, 700, 100, 100));
+
             avionResaltado = null;
             RegenerarCapaEstelasCompleta();
             panel1.Invalidate();
@@ -212,6 +231,7 @@ namespace SimulatorInterface
         // GESTIÓN Y CREACIÓN DE AVIONES
         // =======================================================
 
+        // Crea el control visual PictureBox rotado según el rumbo inicial de un plan de vuelo y suscribe sus eventos de ratón (parámetros: i, plan; no devuelve nada)
         private void CrearIconoAvion(int i, FlightPlan plan)
         {
             double dx = plan.GetDestino().GetX() - plan.GetOrigen().GetX();
@@ -233,10 +253,11 @@ namespace SimulatorInterface
             panel1.Controls.Add(aircraftsPics[i]);
             aircraftsPics[i].BringToFront();
             aircraftsPics[i].Click += aircraftsPics_Click;
-            aircraftsPics[i].MouseHover+= aircraftsPics_MouseHover; //primero en rojo pq no estan creados abajo
+            aircraftsPics[i].MouseHover += aircraftsPics_MouseHover;
             aircraftsPics[i].MouseLeave += aircraftsPics_MouseLeave;
         }
 
+        // Actualiza posición, orientación y visibilidad de todos los iconos de aeronave y dispara alarmas si procede (sin parámetros; no devuelve nada)
         private void ActualizarPosicionAviones()
         {
             int tamIcono = CalcularTamanoIconoAvion();
@@ -275,18 +296,15 @@ namespace SimulatorInterface
             undoBtn.Enabled = listaPlanes.PuedeDeshacer();
         }
 
+        // Genera un nuevo Bitmap con la imagen del avión rotada alrededor de su centro el ángulo indicado en grados (parámetros: img, angle; devuelve: Image)
         private Image RotateImage(Image img, float angle)
         {
-            // Método para rotar la imagen de los aviones y orientarlos correctamente
             Bitmap bmp = new Bitmap(img.Width, img.Height);
             using (Graphics g = Graphics.FromImage(bmp))
             {
-                // Trasladamos el origen al centro del lienzo para rotar sobre el centro de la imagen
-                g.TranslateTransform(img.Width / 2f, img.Height / 2f);      // Trasladamos al centro
-                g.RotateTransform(angle);                                   // Rotamos el ángulo indicado
-                g.TranslateTransform(-img.Width / 2f, -img.Height / 2f);    // Deshacemos el traslado
-
-                // Dibujamos la imagen original rotada
+                g.TranslateTransform(img.Width / 2f, img.Height / 2f);
+                g.RotateTransform(angle);
+                g.TranslateTransform(-img.Width / 2f, -img.Height / 2f);
                 g.DrawImage(img, new Point(0, 0));
             }
             return bmp;
@@ -296,6 +314,7 @@ namespace SimulatorInterface
         // DIBUJO EN EL PANEL (PAINT)
         // =======================================================
 
+        // Renderiza cuadrícula, fenómenos meteorológicos, estelas, rutas planificadas, desvíos y círculos de seguridad en el panel radar (parámetros: sender, e; no devuelve nada)
         private void panel1_Paint(object sender, PaintEventArgs e)
         {
             e.Graphics.Clear(panel1.BackColor);
@@ -308,7 +327,6 @@ namespace SimulatorInterface
             using (Brush brushDesvio = new SolidBrush(Color.Cyan))
             using (Pen penGrid = new Pen(Color.FromArgb(150, Color.Green), 1) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot })
             {
-                // Líneas verticales cada 100 unidades del mundo
                 for (double x = 100; x < VirtualWidth; x += 100)
                 {
                     Point p1 = WorldToScreen(x, 0);
@@ -316,7 +334,6 @@ namespace SimulatorInterface
                     graphics.DrawLine(penGrid, p1, p2);
                 }
 
-                // Líneas horizontales cada 100 unidades del mundo
                 for (double y = 100; y < VirtualHeight; y += 100)
                 {
                     Point p1 = WorldToScreen(0, y);
@@ -324,7 +341,6 @@ namespace SimulatorInterface
                     graphics.DrawLine(penGrid, p1, p2);
                 }
 
-                // 1. DIBUJO DE FENÓMENOS METEOROLÓGICOS DINÁMICOS
                 List<FenomenoMeteo> fenomenos = listaPlanes.GetGestorMeteorologico().GetFenomenosActivos();
                 for (int m = 0; m < fenomenos.Count; m++)
                 {
@@ -352,7 +368,6 @@ namespace SimulatorInterface
                         graphics.FillEllipse(brushMeteo, centroPx.X - rx, centroPx.Y - ry, rx * 2, ry * 2);
                         graphics.DrawEllipse(penBordeMeteo, centroPx.X - rx, centroPx.Y - ry, rx * 2, ry * 2);
 
-                        // Vector de desplazamiento atmosférico (vx, vy)
                         Point puntaViento = WorldToScreen(f.GetPosicion().GetX() + f.GetVx() * 6.0, f.GetPosicion().GetY() + f.GetVy() * 6.0);
                         graphics.DrawLine(penVectorViento, centroPx, puntaViento);
 
@@ -361,7 +376,6 @@ namespace SimulatorInterface
                     }
                 }
 
-                // 2. DIBUJO DE ESTELAS PERSISTENTES, AERONAVES Y POLILÍNEAS DE DESVÍO
                 AsegurarCapaEstelas();
                 if (capaEstelas != null)
                 {
@@ -389,7 +403,6 @@ namespace SimulatorInterface
 
                     bool esSeleccionado = (avionResaltado != null && plan == avionResaltado);
 
-                    // Si el avión está seleccionado, dibujamos su estela resaltada en dorado encima de la capa base
                     if (esSeleccionado)
                     {
                         using (Pen penEstelaResaltada = new Pen(Color.Gold, 3.5f))
@@ -450,7 +463,6 @@ namespace SimulatorInterface
                             }
                         }
                     }
-                    
 
                     string marcaDesvio = (!enDestino && plan.EstaEnDesvio()) ? " [DESVÍO]" : "";
                     string info = $"{plan.GetCompany()} {plan.GetId()} ({Math.Round(plan.GetVelocidad(), 0)} kts){marcaDesvio}";
@@ -459,29 +471,28 @@ namespace SimulatorInterface
                         : ((!enDestino && plan.EstaEnDesvio()) ? brushDesvio : brushText);
                     graphics.DrawString(info, fontLabel, brushEtiqueta, current.X + offsetEtiqueta, current.Y - 6);
 
-                    // No repintar la distancia de seguridad de los vuelos que ya han llegado a destino
                     if (!enDestino)
                     {
                         graphics.DrawEllipse(Pens.Red, current.X - radioPx, current.Y - radioPy, radioPx * 2, radioPy * 2);
                     }
                 }
-                if (avionhover != -1 && avionhover < listaPlanes.GetIndex())
+
+                if (avionhover >= 0 && avionhover < listaPlanes.GetIndex())
                 {
                     FlightPlan planHover = listaPlanes.GetFlightPlan(avionhover);
                     Point origenhover = WorldToScreen(planHover.GetOrigen().GetX(), planHover.GetOrigen().GetY());
                     Point currenthover = WorldToScreen(planHover.GetCurrentPosition().GetX(), planHover.GetCurrentPosition().GetY());
                     Point destinohover = WorldToScreen(planHover.GetDestino().GetX(), planHover.GetDestino().GetY());
+                    using (Pen penBlanca = new Pen(Color.White, 3.5f))
                     {
-                        using(Pen penBlanca = new Pen(Color.White, 3.5f))
-                        {
-                            graphics.DrawLine(penBlanca, origenhover, currenthover);
-                            graphics.DrawLine(penBlanca, currenthover, destinohover);
-                        }
+                        graphics.DrawLine(penBlanca, origenhover, currenthover);
+                        graphics.DrawLine(penBlanca, currenthover, destinohover);
                     }
                 }
             }
         }
 
+        // Recalcula las estelas y reposiciona los iconos al cambiar el tamaño de la ventana (parámetros: sender, e; no devuelve nada)
         private void panel1_Resize(object sender, EventArgs e)
         {
             if (listaPlanes != null && listaPlanes.GetIndex() > 0)
@@ -495,11 +506,13 @@ namespace SimulatorInterface
         // BOTONES DE CONTROL DE SIMULACIÓN Y EVENTOS
         // =======================================================
 
+        // Ejecuta manualmente un único ciclo completo de simulación (parámetros: sender, e; no devuelve nada)
         private void moverBtn_Click(object sender, EventArgs e)
         {
             EjecutarPasoSimulacionCompleto();
         }
 
+        // Inicia o detiene el temporizador de avance automático continuo de la simulación (parámetros: sender, e; no devuelve nada)
         private void automoverBtn_Click(object sender, EventArgs e)
         {
             if (!listaPlanes.HayVuelosEnCurso())
@@ -524,6 +537,7 @@ namespace SimulatorInterface
             }
         }
 
+        // Ejecuta un paso de simulación en cada tick del temporizador automático y lo detiene al aterrizar todos los vuelos (parámetros: sender, e; no devuelve nada)
         private void relojAuto_Tick(object sender, EventArgs e)
         {
             EjecutarPasoSimulacionCompleto();
@@ -536,12 +550,14 @@ namespace SimulatorInterface
             }
         }
 
+        // Abre la tabla modal con la telemetría completa de todos los planes de vuelo (parámetros: sender, e; no devuelve nada)
         private void infoBtn_Click(object sender, EventArgs e)
         {
             FlightInformationInterface fii = new FlightInformationInterface(this.listaPlanes);
             fii.ShowDialog();
         }
 
+        // Evalúa conflictos futuros y ofrece resolverlos automáticamente mediante ajuste de velocidades (parámetros: sender, e; no devuelve nada)
         private void conflictsBtn_Click(object sender, EventArgs e)
         {
             bool estabaAutomatico = relojAuto.Enabled;
@@ -575,6 +591,7 @@ namespace SimulatorInterface
             }
         }
 
+        // Abre el editor de velocidades nominales y reinicia la simulación si se aplicó algún cambio (parámetros: sender, e; no devuelve nada)
         private void changeSpeedBtn_Click(object sender, EventArgs e)
         {
             ChangeSpeedsInterface csi = new ChangeSpeedsInterface(this.listaPlanes, this.securityDistance);
@@ -585,22 +602,22 @@ namespace SimulatorInterface
             }
         }
 
+        // Resalta en dorado la ruta del avión clicado y abre su ficha individual de telemetría (parámetros: sender, e; no devuelve nada)
         private void aircraftsPics_Click(object sender, EventArgs e)
         {
             PictureBox picClicado = (PictureBox)sender;
             int indice = aircraftsPics.IndexOf(picClicado);
             FlightPlan seleccionado = listaPlanes.GetFlightPlan(indice);
 
-            // Si vuelves a pinchar el mismo avión, mantiene el resaltado; cambia si pinchas otro
             avionResaltado = seleccionado;
             panel1.Invalidate();
 
             ClickedData fpView = new ClickedData(seleccionado);
             fpView.ShowDialog();
             panel1.Invalidate();
-
         }
 
+        // Comprueba si dos aeronaves han vulnerado la distancia mínima de separación y lanza una alerta sonora/visual (sin parámetros; no devuelve nada)
         private void AlarmaConflictos()
         {
             string mensaje = listaPlanes.ComprobarConflictos(securityDistance);
@@ -624,6 +641,7 @@ namespace SimulatorInterface
             }
         }
 
+        // Comprueba si alguna aeronave activa ha penetrado en el núcleo de una tormenta o tornado y dispara alerta crítica (sin parámetros; no devuelve nada)
         private void AlarmaMeteorologica()
         {
             List<FenomenoMeteo> fenomenos = listaPlanes.GetGestorMeteorologico().GetFenomenosActivos();
@@ -666,11 +684,13 @@ namespace SimulatorInterface
             ultimoAvisoMeteo = "";
         }
 
+        // Reinicia toda la simulación devolviendo los vuelos a origen y limpiando meteorología e historiales (parámetros: sender, e; no devuelve nada)
         private void restartBtn_Click(object sender, EventArgs e)
         {
             ReiniciarSimulacion();
         }
 
+        // Retrocede la simulación al ciclo inmediatamente anterior utilizando la pila de estados Undo (parámetros: sender, e; no devuelve nada)
         private void undoBtn_Click(object sender, EventArgs e)
         {
             relojAuto.Stop();
@@ -683,6 +703,7 @@ namespace SimulatorInterface
             }
         }
 
+        // Guarda el estado íntegro de la simulación actual en un fichero de texto elegido por el usuario (parámetros: sender, e; no devuelve nada)
         private void saveSimBtn_Click(object sender, EventArgs e)
         {
             bool estabaAutomatico = relojAuto.Enabled;
@@ -709,19 +730,22 @@ namespace SimulatorInterface
             }
         }
 
+        // Abre la ventana no modal de informes operacionales y exportación de métricas en tiempo real (parámetros: sender, e; no devuelve nada)
         private void reportsBtn_Click(object sender, EventArgs e)
         {
             MissionReportInterface formInforme = new MissionReportInterface(
                 listaPlanes, planificadorMeteo, generadorInformes, securityDistance, cycleDuration);
-            formInforme.Show(); // Ventana no modal: puedes seguir viendo cómo se actualiza el radar en vivo
+            formInforme.Show();
         }
 
+        // Actualiza el filtrado visual de aeronaves ya aterrizadas y regenera la capa de estelas (parámetros: sender, e; no devuelve nada)
         private void chkOcultarAterrizados_CheckedChanged(object sender, EventArgs e)
         {
             RegenerarCapaEstelasCompleta();
             ActualizarPosicionAviones();
         }
 
+        // Ajusta el porcentaje de frecuencia de aparición aleatoria de fenómenos meteorológicos según el deslizador (parámetros: sender, e; no devuelve nada)
         private void trackMeteoAleatoriedad_Scroll(object sender, EventArgs e)
         {
             int pct = trackMeteoAleatoriedad.Value;
@@ -729,11 +753,11 @@ namespace SimulatorInterface
             listaPlanes.GetGestorMeteorologico().SetFactorAleatoriedad(pct / 100.0);
         }
 
+        // Gestiona el clic izquierdo para deseleccionar vuelos y el clic derecho para invocar fenómenos meteorológicos en el mapa (parámetros: sender, e; no devuelve nada)
         private void panel1_MouseUp(object sender, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left)
             {
-                // Solo deselecciona el avión si se hace clic izquierdo en el fondo del radar
                 if (avionResaltado != null)
                 {
                     avionResaltado = null;
@@ -742,7 +766,6 @@ namespace SimulatorInterface
             }
             else if (e.Button == MouseButtons.Right)
             {
-                // Abre el menú meteorológico sin perder el avión que tuvieras resaltado
                 PointF worldPos = ScreenToWorld(e.X, e.Y);
                 clicDerechoWorldX = Math.Max(0, Math.Min(VirtualWidth, worldPos.X));
                 clicDerechoWorldY = Math.Max(0, Math.Min(VirtualHeight, worldPos.Y));
@@ -750,16 +773,19 @@ namespace SimulatorInterface
             }
         }
 
+        // Genera una tormenta en las coordenadas donde el usuario pulsó botón derecho (parámetros: sender, e; no devuelve nada)
         private void provocarTormentaAquíToolStripMenuItem_Click(object sender, EventArgs e)
         {
             InvocarFenomenoEnClicDerecho("TORMENTA");
         }
 
+        // Genera un tornado en las coordenadas donde el usuario pulsó botón derecho (parámetros: sender, e; no devuelve nada)
         private void provocarTornadoAquíToolStripMenuItem_Click(object sender, EventArgs e)
         {
             InvocarFenomenoEnClicDerecho("TORNADO");
         }
 
+        // Genera un banco de niebla en las coordenadas donde el usuario pulsó botón derecho (parámetros: sender, e; no devuelve nada)
         private void provocarNieblaAquíToolStripMenuItem_Click(object sender, EventArgs e)
         {
             InvocarFenomenoEnClicDerecho("NIEBLA");
@@ -769,6 +795,7 @@ namespace SimulatorInterface
         // MÉTODOS AUXILIARES
         // =======================================================
 
+        // Añade un plan de vuelo a la colección y crea su correspondiente icono en el radar (parámetros: plan; no devuelve nada)
         private void AgregarVueloAlMapa(FlightPlan plan)
         {
             int index = listaPlanes.GetIndex();
@@ -776,6 +803,7 @@ namespace SimulatorInterface
             CrearIconoAvion(index, plan);
         }
 
+        // Advierte mediante mensaje emergente si los vuelos actuales generarán conflictos futuros (sin parámetros; no devuelve nada)
         private void VerificarConflictosFuturos()
         {
             if (securityDistance > 0 && cycleDuration > 0)
@@ -788,6 +816,7 @@ namespace SimulatorInterface
             }
         }
 
+        // Detiene el temporizador y restablece vuelos, planificador táctico y capas gráficas al estado inicial (sin parámetros; no devuelve nada)
         private void ReiniciarSimulacion()
         {
             if (relojAuto.Enabled)
@@ -803,21 +832,23 @@ namespace SimulatorInterface
             ActualizarPosicionAviones();
         }
 
+        // Habilita o deshabilita todos los botones y controles operativos de la simulación (parámetros: estado; no devuelve nada)
         private void HabilitarBotonesSimulacion(bool estado)
         {
-            moverBtn.Enabled = estado; // Mover
-            automoverBtn.Enabled = estado; // Mover automático
-            infoBtn.Enabled = estado; // Flight Information
-            conflictsBtn.Enabled = estado; // Conflicts
-            changeSpeedBtn.Enabled = estado; // Change Speeds
-            restartBtn.Enabled = estado; // Restart
+            moverBtn.Enabled = estado;
+            automoverBtn.Enabled = estado;
+            infoBtn.Enabled = estado;
+            conflictsBtn.Enabled = estado;
+            changeSpeedBtn.Enabled = estado;
+            restartBtn.Enabled = estado;
             saveSimBtn.Enabled = estado;
             undoBtn.Enabled = estado && listaPlanes.PuedeDeshacer();
-            chkAutoTactico.Enabled = estado; // Auto Tactical
+            chkAutoTactico.Enabled = estado;
             chkOcultarAterrizados.Enabled = estado;
-            reportsBtn.Enabled = estado; // Reports
+            reportsBtn.Enabled = estado;
         }
 
+        // Ejecuta un ciclo completo combinando guardado Undo sincronizado, meteorología, replanificación táctica y avance de vuelos (sin parámetros; no devuelve nada)
         private void EjecutarPasoSimulacionCompleto()
         {
             if (!listaPlanes.HayVuelosEnCurso())
@@ -825,24 +856,24 @@ namespace SimulatorInterface
                 return;
             }
 
+            // Guardamos la instantánea ANTES de mover ni generar fenómenos meteorológicos
+            listaPlanes.GuardarEstado();
+
             if (chkAutoTactico.Checked)
             {
-                // 1. Evolución meteorológica estocástica y replanificación acoplada (desvíos + conflictos)
                 planificadorMeteo.EjecutarCicloAutonomo(listaPlanes, securityDistance, cycleDuration, VirtualWidth, VirtualHeight);
             }
             else
             {
-                // Modo manual: la atmósfera sigue evolucionando pero los aviones no se desvían automáticamente
                 listaPlanes.GetGestorMeteorologico().ActualizarCiclo(cycleDuration, VirtualWidth, VirtualHeight);
             }
 
-            // 2. Avance cinemático de aeronaves (guardando antes estado completo de vuelos + meteo para Undo)
-            listaPlanes.Mover(cycleDuration);
+            listaPlanes.Mover(cycleDuration, false);
             ActualizarCapaEstelasIncremental();
             ActualizarPosicionAviones();
         }
 
-        // Calcula el tamaño en píxeles del icono del avión proporcional al escalado del mundo virtual
+        // Calcula el tamaño en píxeles del icono del avión proporcional al escalado del espacio aéreo virtual (sin parámetros; devuelve: int)
         private int CalcularTamanoIconoAvion()
         {
             if (panel1.Width <= 0 || panel1.Height <= 0) return 20;
@@ -853,7 +884,7 @@ namespace SimulatorInterface
             return Math.Max(14, Math.Min(36, tam));
         }
 
-        // Asegura que el Bitmap de estelas tenga el tamaño exacto del radar
+        // Verifica que el Bitmap de estelas exista y coincida con las dimensiones actuales del panel radar (sin parámetros; no devuelve nada)
         private void AsegurarCapaEstelas()
         {
             if (panel1.Width <= 0 || panel1.Height <= 0) return;
@@ -864,7 +895,7 @@ namespace SimulatorInterface
             }
         }
 
-        // Regenera desde cero todas las estelas históricas (usado en Undo, Reset, Resize o cambio de filtro)
+        // Redibuja desde cero todas las estelas históricas en la capa Bitmap fuera de pantalla (sin parámetros; no devuelve nada)
         private void RegenerarCapaEstelasCompleta()
         {
             if (panel1.Width <= 0 || panel1.Height <= 0) return;
@@ -907,7 +938,7 @@ namespace SimulatorInterface
             }
         }
 
-        // Pinta únicamente los nuevos tramos recorridos desde el último paso (sin repintar el pasado)
+        // Dibuja de forma incremental únicamente los nuevos segmentos recorridos desde el ciclo anterior (sin parámetros; no devuelve nada)
         private void ActualizarCapaEstelasIncremental()
         {
             AsegurarCapaEstelas();
@@ -951,6 +982,7 @@ namespace SimulatorInterface
             }
         }
 
+        // Crea el fenómeno meteorológico solicitado en la posición del clic derecho y refresca el radar (parámetros: tipo; no devuelve nada)
         private void InvocarFenomenoEnClicDerecho(string tipo)
         {
             FenomenoMeteo creado = listaPlanes.GetGestorMeteorologico().GenerarFenomenoEnPosicion(
@@ -963,40 +995,45 @@ namespace SimulatorInterface
             }
         }
 
+        // Pausa la simulación si está en curso y abre el gestor de base de datos de compañías y usuarios (parámetros: sender, e; no devuelve nada)
         private void companiesDatabaseToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            // Pausamos la simulación automática mientras el usuario trabaja con la base de datos
             bool estabaAutomatico = relojAuto.Enabled;
             relojAuto.Stop();
 
             CompaniesInterface form = new CompaniesInterface();
             form.ShowDialog();
 
-            // Si la simulación estaba en marcha, la reanudamos
             if (estabaAutomatico && listaPlanes.HayVuelosEnCurso())
             {
                 relojAuto.Start();
             }
         }
+
+        // Amplía el icono de la aeronave al situar el cursor encima y resalta en blanco su trayectoria directa (parámetros: sender, e; no devuelve nada)
         private void aircraftsPics_MouseHover(object sender, EventArgs e)
         {
-            PictureBox picencima= (PictureBox)sender;   
+            PictureBox picencima = (PictureBox)sender;
             int indice = aircraftsPics.IndexOf(picencima);
-            if (indice < 0) return;
-            int nuevotamaño = 40;
-            Point screenpos=WorldToScreen(listaPlanes.GetFlightPlan(indice).GetCurrentPosition().GetX(), listaPlanes.GetFlightPlan(indice).GetCurrentPosition().GetY());
-            picencima.Size=new Size(nuevotamaño, nuevotamaño);
-            picencima.Location = new Point(screenpos.X - nuevotamaño / 2, screenpos.Y - nuevotamaño / 2);
+            if (indice < 0 || indice >= listaPlanes.GetIndex()) return;
+
+            int nuevotamano = 40;
+            Point screenpos = WorldToScreen(listaPlanes.GetFlightPlan(indice).GetCurrentPosition().GetX(), listaPlanes.GetFlightPlan(indice).GetCurrentPosition().GetY());
+            picencima.Size = new Size(nuevotamano, nuevotamano);
+            picencima.Location = new Point(screenpos.X - nuevotamano / 2, screenpos.Y - nuevotamano / 2);
             this.avionhover = indice;
             panel1.Invalidate();
         }
+
+        // Restaura el tamaño normal del icono de la aeronave y elimina el resaltado de ruta al retirar el cursor (parámetros: sender, e; no devuelve nada)
         private void aircraftsPics_MouseLeave(object sender, EventArgs e)
         {
-            PictureBox picfuera=(PictureBox)sender;
-            int inidice=aircraftsPics.IndexOf(picfuera);
-            if (inidice < 0) return;
+            PictureBox picfuera = (PictureBox)sender;
+            int indice = aircraftsPics.IndexOf(picfuera);
+            if (indice < 0 || indice >= listaPlanes.GetIndex()) return;
+
             int tamnormal = CalcularTamanoIconoAvion();
-            Point screenpos = WorldToScreen(listaPlanes.GetFlightPlan(inidice).GetCurrentPosition().GetX(), listaPlanes.GetFlightPlan(inidice).GetCurrentPosition().GetY());
+            Point screenpos = WorldToScreen(listaPlanes.GetFlightPlan(indice).GetCurrentPosition().GetX(), listaPlanes.GetFlightPlan(indice).GetCurrentPosition().GetY());
             picfuera.Size = new Size(tamnormal, tamnormal);
             picfuera.Location = new Point(screenpos.X - tamnormal / 2, screenpos.Y - tamnormal / 2);
             this.avionhover = -1;

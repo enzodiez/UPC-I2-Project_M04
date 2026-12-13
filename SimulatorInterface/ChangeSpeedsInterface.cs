@@ -21,6 +21,8 @@ namespace SimulatorInterface
         Database db;
         List<FlightPlan> flightPlanscambio = new List<FlightPlan>();
         List<FlightPlan> flightPlansoriginal = new List<FlightPlan>();
+
+        // Inicializa el formulario de modificación de velocidades y abre la conexión con la base de datos (parámetros: listaPlanes, securityDistance; no devuelve nada)
         public ChangeSpeedsInterface(FlightPlanList listaPlanes, double securityDistance)
         {
             InitializeComponent();
@@ -29,14 +31,13 @@ namespace SimulatorInterface
             db = new Database("usuarios.db");
             db.Open();
             db.CreateTable2();
+            this.FormClosing += ChangeSpeedsInterface_FormClosing;
         }
 
+        // Configura la tabla de velocidades y rellena cada fila con los datos del vuelo y contacto de su aerolínea (parámetros: sender, e; no devuelve nada)
         private void ChangeSpeedsInterface_Load(object sender, EventArgs e)
         {
-            // Deshabilita la edición de celdas pare permite hacer click y seleccionar
             SpeedsGrid.ReadOnly = true;
-
-            // Hace que al hacer click en cualquier casilla se selecciona la fila entera
             SpeedsGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
 
             SpeedsGrid.ColumnCount = 5;
@@ -62,15 +63,17 @@ namespace SimulatorInterface
             }
         }
 
+        // Guarda el índice de la fila seleccionada y actualiza la etiqueta informativa del vuelo a editar (parámetros: sender, e; no devuelve nada)
         private void SpeedsGrid_CellClick(object sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex >= 0)
             {
                 this.currentRow = e.RowIndex;
-                label1.Text = $"Set new speed for flight: {SpeedsGrid[0, this.currentRow].Value} {SpeedsGrid[1, this.currentRow].Value}";
+                label1.Text = $"Set new speed for flight: {SpeedsGrid[0, this.currentRow].Value} {SpeedsGrid[3, this.currentRow].Value}";
             }
         }
 
+        // Valida la nueva velocidad introducida, comprueba ausencia de conflictos futuros y actualiza el plan de vuelo (parámetros: sender, e; no devuelve nada)
         private void button1_Click(object sender, EventArgs e)
         {
             try
@@ -86,7 +89,7 @@ namespace SimulatorInterface
                 else
                 {
                     double nuevaVelocidad = Convert.ToDouble(textBox1.Text);
-                    
+
                     if (!listaPlanes.HayConflictoConNuevaVelocidad(this.currentRow, nuevaVelocidad, securityDistance))
                     {
                         flightPlansoriginal.Add(listaPlanes.GetFlightPlan(this.currentRow).ClonarCompleto());
@@ -110,6 +113,7 @@ namespace SimulatorInterface
             }
         }
 
+        // Cierra la conexión con la base de datos y cierra el formulario (parámetros: sender, e; no devuelve nada)
         private void button2_Click(object sender, EventArgs e)
         {
             if (db != null)
@@ -119,9 +123,22 @@ namespace SimulatorInterface
             Close();
         }
 
-        public bool Instruction()
-        { return reiniciar; }
+        // Garantiza el cierre de la base de datos si el formulario se cierra desde la ventana (parámetros: sender, e; no devuelve nada)
+        private void ChangeSpeedsInterface_FormClosing(object sender, FormClosingEventArgs e)
+        {
+            if (db != null)
+            {
+                db.Close();
+            }
+        }
 
+        // Indica al formulario principal si se modificó alguna velocidad y debe reiniciarse la simulación (sin parámetros; devuelve: bool)
+        public bool Instruction()
+        {
+            return reiniciar;
+        }
+
+        // Exporta el registro de cambios de velocidad realizados a un fichero de texto elegido por el usuario (parámetros: sender, e; no devuelve nada)
         private void exportBtn_Click(object sender, EventArgs e)
         {
             SaveFileDialog saveFileDialog = new SaveFileDialog();
@@ -134,12 +151,23 @@ namespace SimulatorInterface
                 try
                 {
                     listaPlanes.EscribirCambiosVelocidad(flightPlansoriginal, flightPlanscambio, db);
-                    System.IO.File.Move("CambiosVelocidad.txt", saveFileDialog.FileName);
+                    if (File.Exists(saveFileDialog.FileName))
+                    {
+                        File.Delete(saveFileDialog.FileName);
+                    }
+                    File.Move("CambiosVelocidad.txt", saveFileDialog.FileName);
                     MessageBox.Show("Speed plan changes exported successfully!");
                 }
                 catch (Exception ex)
                 {
                     MessageBox.Show("Error exporting speed plan changes: " + ex.Message);
+                }
+                finally
+                {
+                    if (File.Exists("CambiosVelocidad.txt"))
+                    {
+                        try { File.Delete("CambiosVelocidad.txt"); } catch { }
+                    }
                 }
             }
         }

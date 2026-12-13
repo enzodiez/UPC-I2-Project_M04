@@ -15,7 +15,7 @@ namespace FlightLib
         private string dataSource;
         private string fileName;
 
-        // Constructor, guarda el nombre del archivo de la base de datos
+        // Constructor que almacena el nombre del fichero de base de datos SQLite (parámetros: fileName; no devuelve nada)
         public Database(string fileName)
         {
             this.fileName = fileName;
@@ -23,57 +23,65 @@ namespace FlightLib
             cnx = null;
         }
 
-        // Comprueba si el fichero de la base de datos existe
+        // Comprueba si el fichero físico de la base de datos existe en disco (sin parámetros; devuelve: bool)
         public bool ExisteArchivo()
         {
             return File.Exists(fileName);
         }
 
-        // Abre la conexion, si el archivo no existe, SQLite lo crea
+        // Abre la conexión con la base de datos SQLite indicada (sin parámetros; no devuelve nada)
         public void Open()
         {
             cnx = new SQLiteConnection(dataSource);
             cnx.Open();
         }
 
-        // Cierra la conexion, si no se llego a abrir, no hace nada
+        // Cierra la conexión activa con la base de datos si estaba abierta (sin parámetros; no devuelve nada)
         public void Close()
         {
             if (cnx != null)
             {
                 cnx.Close();
+                cnx = null;
             }
         }
 
-        // Crea la tabla de usuarios si todavia no existe
+        // Crea la tabla de usuarios en la base de datos si todavía no existe (sin parámetros; no devuelve nada)
         public void CreateTable()
         {
             string query = "CREATE TABLE IF NOT EXISTS usuarios " +
                            "(username TEXT PRIMARY KEY, password TEXT NOT NULL)";
-            SQLiteCommand command = new SQLiteCommand(query, cnx);
-            command.ExecuteNonQuery();
+            using (SQLiteCommand command = new SQLiteCommand(query, cnx))
+            {
+                command.ExecuteNonQuery();
+            }
         }
 
-        // Crea la tabla de the compañías si todavía no existe
+        // Crea la tabla de compañías aéreas en la base de datos si todavía no existe (sin parámetros; no devuelve nada)
         public void CreateTable2()
         {
             string query = "CREATE TABLE IF NOT EXISTS companies " +
                 "(name TEXT PRIMARY KEY, telefone TEXT NOT NULL, email TEXT NOT NULL)";
-            SQLiteCommand command = new SQLiteCommand(query, cnx);
-            command.ExecuteNonQuery();
+            using (SQLiteCommand command = new SQLiteCommand(query, cnx))
+            {
+                command.ExecuteNonQuery();
+            }
         }
 
-        // Devuelve el teléfono y email de la aerolínea dada si existe
-        // Si no existe devuelve null
+        // Busca y devuelve el teléfono y email de una aerolínea registrada (parámetros: airline; devuelve: tupla (string, string))
         public (string, string) AirlineTelEmail(string airline)
         {
-            string query = $"SELECT telefone, email FROM companies WHERE name ='{airline.ToUpper()}'";
+            if (string.IsNullOrWhiteSpace(airline) || cnx == null)
+            {
+                return (null, null);
+            }
+
+            string query = $"SELECT telefone, email FROM companies WHERE name ='{airline.Trim().ToUpper()}'";
 
             using (SQLiteCommand command = new SQLiteCommand(query, cnx))
             {
                 using (SQLiteDataReader reader = command.ExecuteReader())
                 {
-                    // Si la compañía dada está se habrá podido leer la información
                     if (reader.Read())
                     {
                         string telefone = reader["telefone"].ToString();
@@ -85,8 +93,7 @@ namespace FlightLib
             return (null, null);
         }
 
-        // Insertar una nueva compañía en la base de datos
-        // Devuelve true si se añadió, o false si ya existía una con ese nombre
+        // Inserta una nueva compañía aérea en la base de datos si no existe previamente (parámetros: name, telefone, email; devuelve: bool)
         public bool InsertCompany(string name, string telefone, string email)
         {
             string query = $"INSERT OR IGNORE INTO companies (name, telefone, email) VALUES ('{name.ToUpper()}','{telefone}','{email}')";
@@ -98,8 +105,7 @@ namespace FlightLib
             }
         }
 
-        // Eliminar una compañía de la base de datos
-        // Devuelve true si se eliminó, o false si no existía
+        // Elimina una compañía aérea de la base de datos por su nombre (parámetros: name; devuelve: bool)
         public bool DeleteCompany(string name)
         {
             string query = $"DELETE FROM companies WHERE UPPER(name) = '{name.ToUpper()}'";
@@ -111,38 +117,44 @@ namespace FlightLib
             }
         }
 
-        // Devolver todas las compañías de la base de datos en un DataTable
+        // Obtiene todas las compañías registradas ordenadas alfabéticamente (sin parámetros; devuelve: DataTable)
         public DataTable GetAllCompanies()
         {
             DataTable dt = new DataTable();
             string query = "SELECT name AS Name, telefone AS Telephone, email AS Email " +
                            "FROM companies ORDER BY name";
-            SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx);
-            adp.Fill(dt);
+            using (SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx))
+            {
+                adp.Fill(dt);
+            }
             return dt;
         }
 
-        // Devolver los nombres de usuario registrados en un DataTable sin contraseñas
+        // Obtiene los nombres de todos los usuarios registrados sin exponer contraseñas (sin parámetros; devuelve: DataTable)
         public DataTable GetAllUsers()
         {
             DataTable dt = new DataTable();
             string query = "SELECT username AS Username FROM usuarios ORDER BY username";
-            SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx);
-            adp.Fill(dt);
+            using (SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx))
+            {
+                adp.Fill(dt);
+            }
             return dt;
         }
 
-        // Devuelve true si el usuario ya existe
+        // Comprueba si un nombre de usuario ya está registrado en la tabla usuarios (parámetros: username; devuelve: bool)
         public bool UserExists(string username)
         {
             DataTable dt = new DataTable();
             string query = "SELECT * FROM usuarios WHERE username='" + username + "'";
-            SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx);
-            int rows = adp.Fill(dt);
-            return rows > 0;
+            using (SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx))
+            {
+                int rows = adp.Fill(dt);
+                return rows > 0;
+            }
         }
 
-        // Registra un usuario nuevo. Devuelve true si se ha guardado
+        // Registra un nuevo usuario en la base de datos si el nombre no está ocupado (parámetros: username, password; devuelve: bool)
         public bool Register(string username, string password)
         {
             if (UserExists(username))
@@ -150,20 +162,24 @@ namespace FlightLib
                 return false;
             }
             string query = "INSERT INTO usuarios VALUES ('" + username + "','" + password + "')";
-            SQLiteCommand command = new SQLiteCommand(query, cnx);
-            int rows = command.ExecuteNonQuery();
-            return rows == 1;
+            using (SQLiteCommand command = new SQLiteCommand(query, cnx))
+            {
+                int rows = command.ExecuteNonQuery();
+                return rows == 1;
+            }
         }
 
-        // Devuelve true si el usuario y la contrasena son correctos
+        // Verifica si las credenciales de usuario y contraseña coinciden en la base de datos (parámetros: username, password; devuelve: bool)
         public bool Login(string username, string password)
         {
             DataTable dt = new DataTable();
             string query = "SELECT * FROM usuarios WHERE username='" + username +
                            "' AND password='" + password + "'";
-            SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx);
-            int rows = adp.Fill(dt);
-            return rows == 1;
+            using (SQLiteDataAdapter adp = new SQLiteDataAdapter(query, cnx))
+            {
+                int rows = adp.Fill(dt);
+                return rows == 1;
+            }
         }
     }
 }

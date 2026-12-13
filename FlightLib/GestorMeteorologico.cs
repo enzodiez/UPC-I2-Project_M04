@@ -16,6 +16,7 @@ namespace FlightLib
         int maximoFenomenosSimultaneos;
         int totalFenomenosGenerados;
 
+        // Inicializa el gestor meteorológico con parámetros estocásticos por defecto (sin parámetros; no devuelve nada)
         public GestorMeteorologico()
         {
             this.fenomenosActivos = new List<FenomenoMeteo>();
@@ -29,24 +30,34 @@ namespace FlightLib
             this.totalFenomenosGenerados = 0;
         }
 
+        // Devuelve la lista de fenómenos meteorológicos actualmente activos en el sector (sin parámetros; devuelve: List<FenomenoMeteo>)
         public List<FenomenoMeteo> GetFenomenosActivos() { return this.fenomenosActivos; }
+
+        // Devuelve la bitácora cronológica de altas, cambios de fase y disipaciones meteorológicas (sin parámetros; devuelve: List<string>)
         public List<string> GetHistorialEventos() { return this.historialEventosMeteo; }
+
+        // Devuelve el contador histórico de fenómenos generados durante la sesión (sin parámetros; devuelve: int)
         public int GetTotalGenerados() { return this.totalFenomenosGenerados; }
+
+        // Indica si la generación automática aleatoria de fenómenos está habilitada (sin parámetros; devuelve: bool)
         public bool EsGeneracionAleatoriaActiva() { return this.generacionAleatoriaActiva; }
 
+        // Activa o desactiva la aparición automática aleatoria de fenómenos (parámetros: activa; no devuelve nada)
         public void SetGeneracionAleatoria(bool activa)
         {
             this.generacionAleatoriaActiva = activa;
         }
 
+        // Devuelve el factor multiplicador de frecuencia meteorológica (sin parámetros; devuelve: double)
         public double GetFactorAleatoriedad() { return this.factorAleatoriedad; }
 
+        // Establece el factor de frecuencia meteorológica acotado entre 0.0 y 2.5 (parámetros: factor; no devuelve nada)
         public void SetFactorAleatoriedad(double factor)
         {
             this.factorAleatoriedad = Math.Max(0.0, Math.Min(2.5, factor));
         }
 
-        // Genera un fenómeno concreto en las coordenadas especificadas (independiente del factor de aleatoriedad)
+        // Genera un fenómeno concreto en las coordenadas especificadas mediante clic manual en el radar (parámetros: tipo, x, y; devuelve: FenomenoMeteo)
         public FenomenoMeteo GenerarFenomenoEnPosicion(string tipo, double x, double y)
         {
             if (string.IsNullOrWhiteSpace(tipo)) return null;
@@ -82,6 +93,7 @@ namespace FlightLib
             return nuevo;
         }
 
+        // Elimina todos los fenómenos activos, reinicia contadores y limpia la bitácora meteorológica (sin parámetros; no devuelve nada)
         public void LimpiarTodo()
         {
             this.fenomenosActivos.Clear();
@@ -90,6 +102,7 @@ namespace FlightLib
             this.totalFenomenosGenerados = 0;
         }
 
+        // Registra un fenómeno meteorológico en la lista activa y anota su alta en el historial (parámetros: fenomeno; no devuelve nada)
         public void AgregarFenomeno(FenomenoMeteo fenomeno)
         {
             if (fenomeno != null)
@@ -101,6 +114,7 @@ namespace FlightLib
             }
         }
 
+        // Crea un fenómeno meteorológico aleatorio evitando aparecer encima de aeronaves activas (parámetros: anchoMapa, altoMapa, vuelosActivos; devuelve: FenomenoMeteo)
         public FenomenoMeteo GenerarFenomenoAleatorio(double anchoMapa, double altoMapa, List<FlightPlan> vuelosActivos)
         {
             double tiro = this.rng.NextDouble();
@@ -173,11 +187,13 @@ namespace FlightLib
             return nuevo;
         }
 
+        // Actualiza un ciclo de la atmósfera sin restricción de proximidad a aeronaves (parámetros: duracionCiclo, anchoMapa, altoMapa; devuelve: bool)
         public bool ActualizarCiclo(double duracionCiclo, double anchoMapa, double altoMapa)
         {
             return ActualizarCiclo(duracionCiclo, anchoMapa, altoMapa, null);
         }
 
+        // Evoluciona todos los fenómenos activos un ciclo, purga los finalizados y genera nuevos si corresponde (parámetros: duracionCiclo, anchoMapa, altoMapa, vuelosActivos; devuelve: bool)
         public bool ActualizarCiclo(double duracionCiclo, double anchoMapa, double altoMapa, List<FlightPlan> vuelosActivos)
         {
             bool huboCambiosImportantes = false;
@@ -220,6 +236,7 @@ namespace FlightLib
             return huboCambiosImportantes;
         }
 
+        // Parsea una línea CSV de escenario meteorológico y añade el fenómeno al sector (parámetros: linea; devuelve: bool)
         public bool CargarUnaLineaMeteo(string linea)
         {
             if (string.IsNullOrWhiteSpace(linea) || linea.Trim().StartsWith("#"))
@@ -255,6 +272,7 @@ namespace FlightLib
             }
         }
 
+        // Restaura un fenómeno meteorológico activo a partir de su línea serializada en un guardado de simulación (parámetros: lineaSerializada; devuelve: bool)
         public bool RestaurarFenomenoDesdeLinea(string lineaSerializada)
         {
             try
